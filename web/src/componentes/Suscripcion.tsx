@@ -75,26 +75,26 @@ export function CuentaPendiente({
   const circulos = Math.min(Math.max(meta, 4), 10);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Su tarjeta, con el sello de goma encima */}
-      <div className="relative mx-auto w-full max-w-xs">
+      <div className="relative mx-auto w-full max-w-[16rem]">
         <div className="overflow-hidden rounded-3xl bg-stone-50 shadow-xl ring-1 ring-black/5">
-          <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-5 py-4 text-white">
-            <p className="truncate text-lg font-bold">{nombre || 'Tu comercio'}</p>
-            <p className="truncate text-sm text-white/75">{premio ? `${meta} sellos → ${premio}` : 'Tu tarjeta de sellos'}</p>
+          <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-4 py-3 text-white">
+            <p className="truncate font-bold">{nombre || 'Tu comercio'}</p>
+            <p className="truncate text-xs text-white/75">{premio ? `${meta} sellos → ${premio}` : 'Tu tarjeta de sellos'}</p>
           </div>
-          <div className="grid grid-cols-5 gap-2 p-5">
+          <div className="grid grid-cols-5 gap-1.5 p-4">
             {Array.from({ length: circulos }, (_, i) => (
               <span key={i} className="aspect-square rounded-full border-2 border-dashed border-stone-300" />
             ))}
           </div>
         </div>
-        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/4 -rotate-12 animate-[sellar_0.5s_0.3s_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-lg border-4 border-ladrillo-oscuro/80 bg-white/70 px-3 py-1 text-xl font-black tracking-widest whitespace-nowrap text-ladrillo-oscuro/90 uppercase backdrop-blur-[1px]">
+        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/4 -rotate-12 animate-[sellar_0.5s_0.3s_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-lg border-[3px] border-ladrillo-oscuro/80 bg-white/70 px-2.5 py-0.5 text-lg font-black tracking-widest whitespace-nowrap text-ladrillo-oscuro/90 uppercase backdrop-blur-[1px]">
           Falta activar
         </span>
       </div>
 
-      <h1 className="text-center text-2xl font-bold tracking-tight">
+      <h1 className="text-center text-xl font-bold tracking-tight">
         {nombre ? 'Tu tarjeta está lista.' : 'Tu cuenta está lista.'}
         <br />
         <span className="text-stone-500">Activala con Mercado Pago.</span>
