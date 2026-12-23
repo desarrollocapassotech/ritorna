@@ -31,18 +31,29 @@ export class RelojFijo implements Reloj {
   }
 }
 
-export function clienteHttp(db: Db, reloj: Reloj) {
+export class KvDePrueba {
+  datos = new Map<string, string>();
+  async get(k: string) {
+    return this.datos.get(k) ?? null;
+  }
+  async put(k: string, v: string) {
+    this.datos.set(k, v);
+  }
+}
+
+export function clienteHttp(db: Db, reloj: Reloj, extra: Partial<Bindings> = {}) {
   const app = crearApp({ crearDb: () => db, reloj });
-  const env: Bindings = { DATABASE_URL: 'x', URL_PUBLICA, ENTORNO: 'desarrollo' };
+  const env: Bindings = { DATABASE_URL: 'x', URL_PUBLICA, ENTORNO: 'desarrollo', SECRETO_PANEL: 'secreto-de-prueba', ...extra };
   return async (
     metodo: string,
     ruta: string,
-    opciones: { cuerpo?: unknown; cookie?: string; token?: string; origen?: string | null } = {},
+    opciones: { cuerpo?: unknown; cookie?: string; token?: string; origen?: string | null; ticket?: string } = {},
   ) => {
     const headers = new Headers({ 'Content-Type': 'application/json' });
     if (metodo !== 'GET' && opciones.origen !== null) headers.set('Origin', opciones.origen ?? URL_PUBLICA);
     if (opciones.cookie) headers.set('Cookie', opciones.cookie);
     if (opciones.token) headers.set('Authorization', `Bearer ${opciones.token}`);
+    if (opciones.ticket) headers.set('X-Ticket', opciones.ticket);
     const res = await app.request(
       ruta,
       { method: metodo, headers, body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo) },

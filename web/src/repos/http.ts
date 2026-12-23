@@ -15,11 +15,12 @@ export class ErrorHttp extends Error {
 export async function pedir<T>(
   metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
   ruta: string,
-  opciones: { cuerpo?: unknown; token?: string } = {},
+  opciones: { cuerpo?: unknown; token?: string; ticket?: string } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (opciones.cuerpo !== undefined) headers['Content-Type'] = 'application/json';
   if (opciones.token) headers.Authorization = `Bearer ${opciones.token}`;
+  if (opciones.ticket) headers['X-Ticket'] = opciones.ticket;
   let res: Response;
   try {
     res = await fetch(`/api${ruta}`, {

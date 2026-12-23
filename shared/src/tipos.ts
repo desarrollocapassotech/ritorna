@@ -59,6 +59,16 @@ export interface Pendientes {
   dispositivos: DispositivoPendiente[];
 }
 
+/** Respuesta de /panel/pendientes: la lista, la marca de novedades y el ticket para sondear sin despertar la base. */
+export interface PendientesPanel extends Pendientes {
+  ultima: number;
+  ticket: string;
+}
+
+export interface Novedades {
+  ultima: number;
+}
+
 export interface Resumen {
   clientes: number;
   visitasMes: number;

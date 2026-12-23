@@ -24,6 +24,9 @@
     // Celular de contacto para el botón de WhatsApp de la home (formato wa.me: 549...). Vacío = sin botón.
     "WHATSAPP_CONTACTO": ""
   },
+  // Marca de pedidos nuevos por comercio: el panel sondea acá cada 15 s sin despertar la base.
+  // Sin "id": wrangler crea el namespace solo (dev y primer deploy) y anota el id.
+  "kv_namespaces": [{ "binding": "NOVEDADES" }],
   "ratelimits": [
     { "name": "LIMITE_LECTURA", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } },
     { "name": "LIMITE_ESCRITURA", "namespace_id": "1102", "simple": { "limit": 20, "period": 60 } },
@@ -41,7 +44,8 @@
         "URL_PUBLICA": "https://ritorna.com.ar",
         "WHATSAPP_CONTACTO": ""
       },
-      "secrets": { "required": ["DATABASE_URL"] },
+      "secrets": { "required": ["DATABASE_URL", "SECRETO_PANEL"] },
+      "kv_namespaces": [{ "binding": "NOVEDADES" }],
       "ratelimits": [
         { "name": "LIMITE_LECTURA", "namespace_id": "3101", "simple": { "limit": 120, "period": 60 } },
         { "name": "LIMITE_ESCRITURA", "namespace_id": "3102", "simple": { "limit": 20, "period": 60 } },

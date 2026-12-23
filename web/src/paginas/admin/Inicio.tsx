@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Pendientes, Resumen } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
-import { mensajeDeError } from '../../repos/http.ts';
+import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { usePolling } from '../../hooks/usePolling.ts';
 import { Aviso, Boton } from '../../componentes/ui.tsx';
 
@@ -13,18 +13,48 @@ export function Inicio() {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState('');
 
+  // El sondeo cada 15 s pregunta solo "¿hubo pedidos nuevos?" con un ticket firmado:
+  // no despierta la base. La lista se pide a la base recién cuando hay algo nuevo.
+  const sondeo = useRef({ ticket: '', visto: 0 });
+  const [actualizando, setActualizando] = useState(false);
+
   const cargarPendientes = useCallback(async () => {
-    setPendientes(await panelRepo.pendientes());
+    const p = await panelRepo.pendientes();
+    sondeo.current = { ticket: p.ticket, visto: p.ultima };
+    setPendientes(p);
   }, []);
   const cargarResumen = useCallback(async () => {
     setResumen(await panelRepo.resumen());
   }, []);
 
+  const sondear = useCallback(async () => {
+    const { ticket, visto } = sondeo.current;
+    if (!ticket) return cargarPendientes();
+    try {
+      const { ultima } = await panelRepo.novedades(ticket);
+      if (ultima > visto) await Promise.all([cargarPendientes(), cargarResumen()]);
+    } catch (e) {
+      if (e instanceof ErrorHttp && e.status === 401) await cargarPendientes();
+      else throw e;
+    }
+  }, [cargarPendientes, cargarResumen]);
+
+  async function actualizar() {
+    setActualizando(true);
+    try {
+      await Promise.all([cargarPendientes(), cargarResumen()]);
+    } catch (e) {
+      setError(mensajeDeError(e));
+    } finally {
+      setActualizando(false);
+    }
+  }
+
   useEffect(() => {
     void cargarPendientes();
     void cargarResumen();
   }, [cargarPendientes, cargarResumen]);
-  usePolling(cargarPendientes);
+  usePolling(sondear);
 
   async function resolver(tipo: 'visita' | 'dispositivo', id: string, aprobar: boolean) {
     setOcupado(id);
@@ -45,7 +75,12 @@ export function Inicio() {
   return (
     <div className="space-y-6">
       <section>
-        <h1 className="text-xl font-bold">Pendientes</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold">Pendientes</h1>
+          <Boton variante="claro" disabled={actualizando} onClick={() => void actualizar()}>
+            {actualizando ? 'Actualizando…' : 'Actualizar'}
+          </Boton>
+        </div>
         {error && (
           <div className="mt-3">
             <Aviso>{error}</Aviso>

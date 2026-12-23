@@ -1,2 +1,4 @@
 # Copiar a .dev.vars (no se sube al repo). Cadena con pooling de Neon (producción o una rama temporal: ver docs/entornos.md).
 DATABASE_URL=postgresql://usuario:clave@ep-xxxx-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require
+# Cualquier texto largo al azar (por ejemplo: openssl rand -base64 32). Firma los tickets de novedades del panel.
+SECRETO_PANEL=cambiar-por-un-texto-largo-al-azar

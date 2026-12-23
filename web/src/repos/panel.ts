@@ -1,7 +1,8 @@
 import type {
   ClienteFila,
   Configuracion,
-  Pendientes,
+  Novedades,
+  PendientesPanel,
   Recordable,
   Resumen,
   SesionDispositivo,
@@ -19,7 +20,9 @@ export const panelRepo = {
   sesion: () => pedir<SesionPanel>('GET', '/panel/sesion'),
   salir: () => pedir<{ ok: true }>('POST', '/panel/salir'),
 
-  pendientes: () => pedir<Pendientes>('GET', '/panel/pendientes'),
+  pendientes: () => pedir<PendientesPanel>('GET', '/panel/pendientes'),
+  /** Solo dice cuándo entró el último pedido. No despierta la base (usa el ticket, no la sesión). */
+  novedades: (ticket: string) => pedir<Novedades>('GET', '/novedades', { ticket }),
   resumen: () => pedir<Resumen>('GET', '/panel/resumen'),
   resolverVisita: (id: string, aprobar: boolean) =>
     pedir<{ ok: true }>('POST', `/panel/visitas/${id}/${aprobar ? 'aprobar' : 'rechazar'}`),

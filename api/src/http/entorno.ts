@@ -7,10 +7,19 @@ export interface Limitador {
   limit(opciones: { key: string }): Promise<{ success: boolean }>;
 }
 
+/** Lo que se usa de Workers KV. */
+export interface Almacen {
+  get(clave: string, opciones?: { cacheTtl?: number }): Promise<string | null>;
+  put(clave: string, valor: string, opciones?: { expirationTtl?: number }): Promise<void>;
+}
+
 export interface Bindings {
   DATABASE_URL: string;
   URL_PUBLICA: string;
-  ENTORNO: 'desarrollo' | 'prueba' | 'produccion';
+  ENTORNO: 'desarrollo' | 'produccion';
+  /** Secreto para firmar los tickets de novedades del panel. Sin él, el panel consulta la base. */
+  SECRETO_PANEL?: string;
+  NOVEDADES?: Almacen;
   ASSETS?: { fetch(req: Request | URL | string): Promise<Response> };
   LIMITE_LECTURA?: Limitador;
   LIMITE_ESCRITURA?: Limitador;

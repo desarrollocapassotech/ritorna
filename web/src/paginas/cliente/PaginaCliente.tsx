@@ -9,6 +9,8 @@ import { Aviso, Cargando, conMarca, HechoConRitorna } from '../../componentes/ui
 import { Registro } from './Registro.tsx';
 import { VistaTarjeta } from './VistaTarjeta.tsx';
 
+const ESPERA_MAXIMA_MS = 10 * 60_000;
+
 type Estado =
   | { tipo: 'cargando' }
   | { tipo: 'no_encontrado' }
@@ -62,10 +64,23 @@ export function PaginaCliente() {
     };
   }, [slug, cargarTarjeta]);
 
-  // Mientras espera una aprobación (sello o teléfono), consulta solo con la pestaña visible.
+  // Mientras espera una aprobación (sello o teléfono), consulta solo con la pestaña visible
+  // y como mucho 10 minutos: después ofrece un botón, para no tener la base despierta.
   const esperando =
     estado.tipo === 'pendiente' || (estado.tipo === 'tarjeta' && estado.tarjeta.visitaHoy === 'pendiente');
-  usePolling(cargarTarjeta, esperando);
+  const [esperaVencida, setEsperaVencida] = useState(false);
+  useEffect(() => {
+    setEsperaVencida(false);
+    if (!esperando) return;
+    const t = setTimeout(() => setEsperaVencida(true), ESPERA_MAXIMA_MS);
+    return () => clearTimeout(t);
+  }, [esperando]);
+  usePolling(cargarTarjeta, esperando && !esperaVencida);
+  const botonActualizar = esperando && esperaVencida && (
+    <button type="button" onClick={() => void cargarTarjeta()} className="mt-4 w-full py-2 text-sm text-stone-600 underline">
+      Actualizar
+    </button>
+  );
 
   if (estado.tipo === 'no_encontrado') {
     return (
@@ -91,11 +106,15 @@ export function PaginaCliente() {
           <p className="mt-2 text-stone-600">
             Ya tenías una tarjeta con este número. Para cuidar tus datos, el comercio la tiene que aprobar con vos presente.
           </p>
-          <p className="mt-4 text-sm text-stone-500">Esta pantalla se actualiza sola.</p>
+          {!esperaVencida && <p className="mt-4 text-sm text-stone-500">Esta pantalla se actualiza sola.</p>}
+          {botonActualizar}
         </div>
       )}
       {estado.tipo === 'tarjeta' && (
-        <VistaTarjeta slug={slug} tarjeta={estado.tarjeta} alCambiar={cargarTarjeta} />
+        <>
+          <VistaTarjeta slug={slug} tarjeta={estado.tarjeta} alCambiar={cargarTarjeta} />
+          {botonActualizar}
+        </>
       )}
     </Marco>
   );

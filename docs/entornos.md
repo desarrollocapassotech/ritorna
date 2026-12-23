@@ -16,7 +16,21 @@ Todo se configura en `api/wrangler.jsonc`: el nivel de arriba es el local y `env
 - Cómputo fijo en 0,25 CU (mínimo y máximo) y se duerme a los 5 minutos sin uso.
 - Migración `0000_inicial.sql` aplicada (tabla `_migraciones`).
 - La base tiene la tabla `_entorno` con el valor `produccion`: el seed se niega a correr sobre ella, aunque un entorno local apunte ahí por error.
-- No agregar tareas programadas, monitores ni pings: mantendrían la base despierta. El panel solo consulta cada 15 s con la pestaña visible y baja a 60 s tras 10 minutos sin uso.
+- No agregar tareas programadas, monitores ni pings: mantendrían la base despierta.
+
+### Cuánto cuesta y cómo se mantiene bajo
+
+Plan Launch: USD 0,106 por CU-hora de cómputo despierto, USD 0,35 por GB-mes de almacenamiento, 500 GB de transferencia por proyecto incluidos, sin mínimo mensual. La base es de 0,25 CU, así que cada hora despierta cuesta USD 0,0265, y se duerme a los 5 minutos sin consultas (en Launch ese tiempo no se puede bajar).
+
+Lo que más gasta es que algo consulte la base seguido, porque nunca llega a dormirse. Por eso:
+
+- **El panel no consulta la base cada 15 s.** Pregunta a `/api/novedades`, que lee una marca en Workers KV (`NOVEDADES`) con un ticket firmado (`SECRETO_PANEL`, dura 12 horas). La marca se actualiza cuando un cliente pide un sello o recuperar su tarjeta. Solo cuando hay algo nuevo el panel pide la lista a la base. El botón "Actualizar" la pide al instante.
+- **La tarjeta del cliente deja de consultar a los 10 minutos** de espera y muestra un botón "Actualizar".
+- **Todo lo demás consulta la base solo cuando alguien hace algo** (escanear, pedir sello, aprobar, canjear, abrir una pantalla del panel).
+
+Con KV la marca puede tardar hasta un minuto en verse si el cliente y el comercio entran por distintas ubicaciones de Cloudflare; en la misma ciudad suele ser al instante.
+
+Límites del plan gratis de Workers que esto usa: KV permite 100.000 lecturas y 1.000 escrituras por día (un panel abierto 12 horas lee unas 2.900 veces; cada sello pedido escribe una vez), y cada sondeo cuenta como una de las 100.000 solicitudes diarias del Worker.
 
 La organización está en el plan Launch (se cobra por uso), así que este proyecto no está dentro de las 100 CU-hora gratis del plan Free.
 
@@ -34,8 +48,9 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 1. El dominio `ritorna.com.ar` tiene que estar en la cuenta de Cloudflare como zona activa.
 2. `pnpm --filter @ritorna/api exec wrangler login`.
 3. `pnpm --filter @ritorna/api exec wrangler secret put DATABASE_URL --env produccion` y pegar la cadena con pooling.
+   `pnpm --filter @ritorna/api exec wrangler secret put SECRETO_PANEL --env produccion` y pegar un texto largo al azar (por ejemplo, la salida de `openssl rand -base64 32`).
 4. Cargar el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` (formato `549...`), si querés el botón.
-5. `pnpm --filter @ritorna/api deploy:produccion`. La ruta con `custom_domain: true` crea el DNS y el certificado de `ritorna.com.ar`.
+5. `pnpm --filter @ritorna/api deploy:produccion`. La ruta con `custom_domain: true` crea el DNS y el certificado de `ritorna.com.ar`, y wrangler crea el namespace de KV `NOVEDADES` la primera vez.
 
 Plan gratis de Workers: 100.000 solicitudes por día y 10 ms de CPU por solicitud. Solo `/api/*`, `/admin`, `/entrar` y `/c/*` pasan por el Worker (para agregar `X-Robots-Tag`); el resto se sirve como archivo estático. Los límites de pedidos usan el binding `ratelimits` de Workers, que cuenta por ubicación de Cloudflare y es aproximado.
 

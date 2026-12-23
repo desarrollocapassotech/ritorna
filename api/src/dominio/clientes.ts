@@ -34,20 +34,26 @@ export async function comercioPublico(db: Db, slug: string): Promise<ComercioPub
  * Registro. Si el teléfono ya existe, no se muestra ningún dato: se crea un
  * dispositivo pendiente que el comercio aprueba con la persona presente.
  */
-export async function registrar(db: Db, reloj: Reloj, slug: string, datos: RegistroEntrada): Promise<RespuestaRegistro> {
+export interface ResultadoRegistro {
+  respuesta: RespuestaRegistro;
+  comercioId: string;
+}
+
+export async function registrar(db: Db, reloj: Reloj, slug: string, datos: RegistroEntrada): Promise<ResultadoRegistro> {
   const c = await comercioPublico(db, slug);
   const { ahora } = momento(reloj);
   const token = generarToken();
   const hash = await hashToken(token);
   const nuevo = await fid.crearClienteConDispositivo(db, c.id, datos, hash, ahora);
-  if (nuevo) return { estado: 'activo', token };
-  return pedirRecuperacionInterna(db, c.id, datos.telefono, token, hash, ahora);
+  if (nuevo) return { respuesta: { estado: 'activo', token }, comercioId: c.id };
+  return { respuesta: await pedirRecuperacionInterna(db, c.id, datos.telefono, token, hash, ahora), comercioId: c.id };
 }
 
-export async function pedirRecuperacion(db: Db, reloj: Reloj, slug: string, telefono: string): Promise<RespuestaRegistro> {
+export async function pedirRecuperacion(db: Db, reloj: Reloj, slug: string, telefono: string): Promise<ResultadoRegistro> {
   const c = await comercioPublico(db, slug);
   const token = generarToken();
-  return pedirRecuperacionInterna(db, c.id, telefono, token, await hashToken(token), momento(reloj).ahora);
+  const respuesta = await pedirRecuperacionInterna(db, c.id, telefono, token, await hashToken(token), momento(reloj).ahora);
+  return { respuesta, comercioId: c.id };
 }
 
 async function pedirRecuperacionInterna(
@@ -90,14 +96,15 @@ export async function verTarjeta(db: Db, reloj: Reloj, slug: string, token: stri
   };
 }
 
-/** Pedir sello: crea una visita pendiente. Suma recién cuando el comercio la aprueba. */
-export async function pedirSello(db: Db, reloj: Reloj, slug: string, token: string | undefined): Promise<void> {
+/** Pedir sello: crea una visita pendiente. Suma recién cuando el comercio la aprueba. Devuelve el comercioId. */
+export async function pedirSello(db: Db, reloj: Reloj, slug: string, token: string | undefined): Promise<string> {
   const c = await comercioPublico(db, slug);
   const d = await dispositivoActivo(db, c.id, token);
   if (d.estado !== 'activo') throw new ErrorDominio('no_autorizado', 'Este teléfono todavía no está aprobado');
   const { ahora, hoy } = momento(reloj);
   const r = await fid.crearVisitaPendiente(db, c.id, d.clienteId, hoy, ahora);
   if (r === 'ya_pedido') throw new ErrorDominio('conflicto', 'Ya pediste tu sello de hoy');
+  return c.id;
 }
 
 export async function cambiarMensajes(db: Db, reloj: Reloj, slug: string, token: string | undefined, acepta: boolean): Promise<void> {

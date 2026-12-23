@@ -18,9 +18,13 @@ import * as comercios from '../dominio/comercios.ts';
 import { ErrorDominio, type CodigoError } from '../dominio/errores.ts';
 import { relojSistema, type Reloj } from '../dominio/reloj.ts';
 import type { Bindings, Entorno, Limitador } from './entorno.ts';
+import { leerNovedad, marcarNovedad } from './novedades.ts';
+import { firmarTicket, verificarTicket } from '../seguridad/ticket.ts';
 
 export const COOKIE_SESION = '__Host-ritorna_sesion';
 const SEGUNDOS_SESION = acceso.DIAS_SESION * 86_400;
+/** El ticket de novedades dura 12 horas: la base solo despierta cuando hay un pedido de verdad. */
+const MS_TICKET = 12 * 3_600_000;
 
 const ESTADO_HTTP: Record<CodigoError, 400 | 401 | 404 | 409 | 429> = {
   datos_invalidos: 400,
@@ -122,13 +126,17 @@ export function crearApp(dep: Dependencias = {}) {
   api.post('/publico/comercios/:slug/registro', async (c) => {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'registro');
     const datos = await leer(c, registroSchema);
-    return c.json(await clientes.registrar(c.var.db, c.var.reloj, slugValido(c), datos), 201);
+    const r = await clientes.registrar(c.var.db, c.var.reloj, slugValido(c), datos);
+    if (r.respuesta.estado === 'pendiente') await enSegundoPlano(c, marcarNovedad(c.env, r.comercioId, c.var.reloj.ahora().getTime()));
+    return c.json(r.respuesta, 201);
   });
 
   api.post('/publico/comercios/:slug/recuperacion', async (c) => {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'recuperacion');
     const { telefono } = await leer(c, recuperacionSchema);
-    return c.json(await clientes.pedirRecuperacion(c.var.db, c.var.reloj, slugValido(c), telefono), 201);
+    const r = await clientes.pedirRecuperacion(c.var.db, c.var.reloj, slugValido(c), telefono);
+    await enSegundoPlano(c, marcarNovedad(c.env, r.comercioId, c.var.reloj.ahora().getTime()));
+    return c.json(r.respuesta, 201);
   });
 
   api.get('/publico/comercios/:slug/tarjeta', async (c) => {
@@ -138,7 +146,8 @@ export function crearApp(dep: Dependencias = {}) {
 
   api.post('/publico/comercios/:slug/sello', async (c) => {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'sello');
-    await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
+    const comercioId = await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
+    await enSegundoPlano(c, marcarNovedad(c.env, comercioId, c.var.reloj.ahora().getTime()));
     return c.json({ ok: true }, 201);
   });
 
@@ -156,6 +165,15 @@ export function crearApp(dep: Dependencias = {}) {
     const r = await acceso.entrarConLink(c.var.db, c.var.reloj, token, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
     ponerCookie(c, r.sesionToken);
     return c.json({ ok: true });
+  });
+
+  // ----- Novedades del panel: sin sesión ni base, con ticket firmado -----
+  api.get('/novedades', async (c) => {
+    await limitar(c, c.env.LIMITE_LECTURA, 'novedades');
+    const secreto = c.env.SECRETO_PANEL;
+    const t = secreto ? await verificarTicket(secreto, c.req.header('X-Ticket'), c.var.reloj.ahora().getTime()) : null;
+    if (!t) return c.json({ error: 'ticket_vencido', mensaje: 'Actualizá el panel' }, 401);
+    return c.json({ ultima: await leerNovedad(c.env, c.var.db, t.comercioId) });
   });
 
   // ----- Panel del comercio -----
@@ -207,7 +225,16 @@ export function crearApp(dep: Dependencias = {}) {
     return c.json({ ok: true });
   });
 
-  panel.get('/pendientes', async (c) => c.json(await clientes.pendientes(c.var.db, comercioId(c))));
+  panel.get('/pendientes', async (c) => {
+    const id = comercioId(c);
+    // Primero la marca de novedades y después la lista: si entra un pedido en el medio,
+    // la marca queda más nueva y el próximo sondeo vuelve a pedir la lista.
+    const ultima = await leerNovedad(c.env, c.var.db, id);
+    const p = await clientes.pendientes(c.var.db, id);
+    const secreto = c.env.SECRETO_PANEL;
+    const ticket = secreto ? await firmarTicket(secreto, { comercioId: id, vence: c.var.reloj.ahora().getTime() + MS_TICKET }) : '';
+    return c.json({ ...p, ultima, ticket });
+  });
   panel.get('/resumen', async (c) => c.json(await clientes.resumen(c.var.db, c.var.reloj, comercioId(c))));
 
   panel.post('/visitas/:id/:accion{aprobar|rechazar}', async (c) => {
@@ -269,6 +296,16 @@ export function crearApp(dep: Dependencias = {}) {
   api.all('*', (c) => c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404));
   app.route('/api', api);
   return app;
+}
+
+/** Corre la promesa después de responder (waitUntil); en tests, la espera. */
+async function enSegundoPlano(c: Context<Entorno>, p: Promise<unknown>) {
+  const segura = p.catch((e) => console.error('novedades', e instanceof Error ? e.name : typeof e));
+  try {
+    c.executionCtx.waitUntil(segura);
+  } catch {
+    await segura;
+  }
 }
 
 function ponerCookie(c: Context<Entorno>, token: string) {

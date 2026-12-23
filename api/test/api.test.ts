@@ -4,7 +4,7 @@ import type { Db } from '../src/datos/db.ts';
 import { darDeAlta } from '../src/dominio/comercios.ts';
 import { sembrar } from '../src/datos/seed.ts';
 import { canjear } from '../src/datos/fidelizacion.ts';
-import { baseDePrueba, clienteHttp, cookieDe, RelojFijo, URL_PUBLICA } from './ayudas.ts';
+import { baseDePrueba, clienteHttp, cookieDe, KvDePrueba, RelojFijo, URL_PUBLICA } from './ayudas.ts';
 
 const programa = {
   metaSellos: 3,
@@ -177,7 +177,7 @@ describe('API de Ritorna', () => {
     const clienteId = pendA.json.visitas[0].clienteId;
 
     const pendB = await http('GET', '/api/panel/pendientes', { cookie: cookieB });
-    expect(pendB.json).toEqual({ visitas: [], dispositivos: [] });
+    expect(pendB.json).toMatchObject({ visitas: [], dispositivos: [], ultima: 0 });
     expect((await http('GET', '/api/panel/clientes', { cookie: cookieB })).json).toEqual([]);
     expect((await http('POST', `/api/panel/visitas/${visitaId}/aprobar`, { cookie: cookieB })).status).toBe(404);
     expect((await http('POST', `/api/panel/clientes/${clienteId}/visitas`, { cookie: cookieB })).status).toBe(404);
@@ -299,6 +299,41 @@ describe('API de Ritorna', () => {
     expect(quedan.rows[0]!.n).toBe(0);
     expect((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token: reg.json.token })).status).toBe(401);
   });
+
+  for (const conKv of [true, false]) {
+    it(`el panel sondea novedades con un ticket, sin sesión ni base (${conKv ? 'con KV' : 'sin KV'})`, async () => {
+      const kv = new KvDePrueba();
+      const h = clienteHttp(db, reloj, conKv ? { NOVEDADES: kv } : {});
+      const a = await alta(db, reloj, 'pelu-a');
+      const b = await alta(db, reloj, 'pelu-b');
+      const cookieA = cookieDe((await h('POST', '/api/acceso/entrar', { cuerpo: { token: tokenDe(a.link) } })).setCookie);
+
+      const p0 = await h('GET', '/api/panel/pendientes', { cookie: cookieA });
+      expect(p0.json.ultima).toBe(0);
+      const ticket = p0.json.ticket as string;
+      expect((await h('GET', '/api/novedades', { ticket })).json).toEqual({ ultima: 0 });
+
+      reloj.avanzarHoras(1);
+      const reg = await h('POST', '/api/publico/comercios/pelu-a/registro', { cuerpo: { nombre: 'Ana', telefono: '3434123456' } });
+      await h('POST', '/api/publico/comercios/pelu-a/sello', { token: reg.json.token });
+      const n = await h('GET', '/api/novedades', { ticket });
+      expect(n.json.ultima).toBeGreaterThan(0);
+      if (conKv) expect(kv.datos.get(`pend:${a.comercioId}`)).toBe(String(reloj.ahora().getTime()));
+
+      // Pedidos de otro comercio no cambian la marca de A
+      const regB = await h('POST', '/api/publico/comercios/pelu-b/registro', { cuerpo: { nombre: 'Beto', telefono: '3434000099' } });
+      reloj.avanzarHoras(1);
+      await h('POST', '/api/publico/comercios/pelu-b/sello', { token: regB.json.token });
+      expect((await h('GET', '/api/novedades', { ticket })).json.ultima).toBe(n.json.ultima);
+      expect(b.comercioId).not.toBe(a.comercioId);
+
+      // Ticket alterado, ausente o vencido: 401
+      expect((await h('GET', '/api/novedades', { ticket: ticket.slice(0, -2) + 'xx' })).status).toBe(401);
+      expect((await h('GET', '/api/novedades')).status).toBe(401);
+      reloj.avanzarHoras(13);
+      expect((await h('GET', '/api/novedades', { ticket })).status).toBe(401);
+    });
+  }
 
   it('valida entradas y slugs', async () => {
     await alta(db, reloj, 'pelu');
