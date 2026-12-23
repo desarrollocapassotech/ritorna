@@ -55,14 +55,22 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 - Los tests no usan Neon: corren con PGlite, un PostgreSQL en memoria (`pnpm test`).
 - Para probar la app completa en local con `pnpm dev`, `api/.dev.vars` necesita una `DATABASE_URL`. No la apuntes a producción salvo a propósito: todo lo que hagas queda en los datos reales y la base se mantiene despierta mientras la uses. Si querés aislarlo, creá en Neon una rama temporal desde `produccion` (solo cuesta mientras se usa), borrá ahí la tabla `_entorno` para poder sembrar datos de ejemplo, y borrá la rama al terminar.
 
-## Cloudflare (lo hacés vos)
+## Cloudflare: publicar
 
-1. El dominio `ritorna.com.ar` tiene que estar en la cuenta de Cloudflare como zona activa.
-2. `pnpm --filter @ritorna/api exec wrangler login`.
-3. `pnpm --filter @ritorna/api exec wrangler secret put DATABASE_URL --env produccion` y pegar la cadena con pooling.
-   `pnpm --filter @ritorna/api exec wrangler secret put SECRETO_PANEL --env produccion` y pegar un texto largo al azar (por ejemplo, la salida de `openssl rand -base64 32`).
-4. Cargar el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` (formato `549...`), si querés el botón.
-5. `pnpm --filter @ritorna/api deploy:produccion`. La ruta con `custom_domain: true` crea el DNS y el certificado de `ritorna.com.ar`, y wrangler crea el namespace de KV `NOVEDADES` la primera vez.
+Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://ritorna.com.ar/api/salud` responda. La primera vez wrangler crea el namespace de KV `NOVEDADES` y el dominio con su certificado.
+
+Antes de la primera vez:
+
+1. `ritorna.com.ar` tiene que ser una zona activa en la cuenta de Cloudflare, sin un registro CNAME en `ritorna.com.ar` (lo crea el deploy).
+2. En Cloudflare, crear un token de API con la plantilla "Edit Cloudflare Workers", elegir la cuenta y la zona `ritorna.com.ar`, y sumarle el permiso Zone · DNS · Edit.
+3. En GitHub, repo `ritorna` → Settings → Secrets and variables → Actions, cargar:
+   - `CLOUDFLARE_API_TOKEN`: el token.
+   - `CLOUDFLARE_ACCOUNT_ID`: el id de la cuenta (panel de Cloudflare, columna derecha de la zona o en Workers).
+   - `DATABASE_URL`: la cadena con pooling de Neon (proyecto `ritorna` → Connect → rama `produccion`, base `ritorna`).
+   - `SECRETO_PANEL`: un texto largo al azar, por ejemplo la salida de `openssl rand -base64 32`.
+4. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
+
+También se puede publicar desde una máquina con `wrangler login`, `wrangler secret put DATABASE_URL --env produccion`, `wrangler secret put SECRETO_PANEL --env produccion` y `pnpm --filter @ritorna/api deploy:produccion`.
 
 Plan gratis de Workers: 100.000 solicitudes por día y 10 ms de CPU por solicitud. Solo `/api/*`, `/admin`, `/entrar` y `/c/*` pasan por el Worker (para agregar `X-Robots-Tag`); el resto se sirve como archivo estático. Los límites de pedidos usan el binding `ratelimits` de Workers, que cuenta por ubicación de Cloudflare y es aproximado.
 

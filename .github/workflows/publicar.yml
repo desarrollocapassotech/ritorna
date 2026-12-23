@@ -1,0 +1,66 @@
+# Publica Ritorna en producción (ritorna.com.ar). Se dispara a mano desde Actions → Publicar, solo sobre main.
+# Secretos de GitHub (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   token con la plantilla "Edit Cloudflare Workers" (cuenta y zona ritorna.com.ar) + Zone · DNS · Edit
+#   CLOUDFLARE_ACCOUNT_ID  id de la cuenta de Cloudflare
+#   DATABASE_URL           cadena de Neon con pooling (proyecto ritorna, rama produccion, base ritorna)
+#   SECRETO_PANEL          texto largo al azar (firma los tickets de novedades del panel)
+name: Publicar
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tests y tipos
+        run: pnpm test && pnpm typecheck
+
+      - name: Compilar la web de producción
+        run: pnpm --filter @ritorna/web build --mode produccion
+
+      - name: Publicar el Worker con sus secretos
+        working-directory: api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRETO_PANEL: ${{ secrets.SECRETO_PANEL }}
+        run: |
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL SECRETO_PANEL; do
+            if [ -z "${!v}" ]; then echo "Falta el secreto $v en GitHub"; exit 1; fi
+          done
+          umask 077
+          archivo="$RUNNER_TEMP/secretos.json"
+          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL }))' "$archivo"
+          pnpm exec wrangler deploy --env produccion --secrets-file "$archivo"
+          rm -f "$archivo"
+
+      - name: Comprobar que responde
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS https://ritorna.com.ar/api/salud && curl -fsS -o /dev/null https://ritorna.com.ar/; then echo " OK"; exit 0; fi
+            sleep 10
+          done
+          echo "ritorna.com.ar todavía no responde (el certificado del dominio puede tardar unos minutos la primera vez)"
+          exit 1
