@@ -7,7 +7,7 @@ import { Aviso, BotonIcono, Caja, Cargando, Vacio } from '../../componentes/ui.t
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { InvitacionAvisos } from '../../componentes/AvisosPush.tsx';
 import { alRecibirNovedad } from '../../utiles/push.ts';
-import { ClaveRescate } from '../../componentes/ClaveRescate.tsx';
+import { Link } from 'react-router';
 import { usePanel } from './contexto.ts';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
@@ -84,6 +84,18 @@ export function Inicio() {
 
   return (
     <div className="space-y-6">
+      {!sesion.acceso && (
+        <Link to="/admin/configuracion" className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-black/5">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <Icono nombre="candado" className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Creá tu contraseña</span>
+            <span className="block text-xs text-stone-500">Para entrar desde otro celular si perdés este</span>
+          </span>
+          <Icono nombre="chevron" className="h-5 w-5 text-stone-400" />
+        </Link>
+      )}
       <InvitacionAvisos />
       <section className="grid grid-cols-3 gap-3">
         <Contador icono="clientes" valor={resumen?.clientes} texto="Clientes" />
@@ -135,16 +147,6 @@ export function Inicio() {
             ))}
           </ul>
         )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <Icono nombre="candado" className="h-5 w-5 text-[var(--acento-tinta)]" />
-          Clave de rescate
-        </h2>
-        <Caja className="space-y-3 p-4">
-          <ClaveRescate comercio={sesion.comercio.nombre} />
-        </Caja>
       </section>
     </div>
   );

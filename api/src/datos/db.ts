@@ -34,3 +34,14 @@ export function codigoPg(e: unknown): string | undefined {
 }
 
 export const UNICO_REPETIDO = '23505';
+
+/** Nombre de la restricción que falló (por ejemplo, el índice único), buscando en la cadena de causas. */
+export function restriccionPg(e: unknown): string | undefined {
+  let actual: unknown = e;
+  for (let i = 0; i < 4 && actual && typeof actual === 'object'; i++) {
+    const r = (actual as { constraint?: unknown }).constraint;
+    if (typeof r === 'string') return r;
+    actual = (actual as { cause?: unknown }).cause;
+  }
+  return undefined;
+}

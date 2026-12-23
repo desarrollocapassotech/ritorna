@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router';
 import { accesoRepo } from '../repos/panel.ts';
 import { mensajeDeError } from '../repos/http.ts';
 import { useSinIndexar } from '../componentes/SinIndexar.tsx';
-import { Aviso, BarraAccion, Boton, Campo, LogoRitorna } from '../componentes/ui.tsx';
+import { Aviso, BarraAccion, Boton, LogoRitorna } from '../componentes/ui.tsx';
+import { CampoContrasena, CampoWhatsApp } from '../componentes/Acceso.tsx';
 
 /**
  * /entrar#token. El token se consume recién al tocar el botón (POST), así la vista
@@ -42,25 +43,29 @@ export function Entrar() {
           </BarraAccion>
         </>
       ) : (
-        <EntrarConClave />
+        <EntrarConContrasena />
       )}
     </main>
   );
 }
 
-/** Sin link: entrar con la clave de rescate que se guardó al darse de alta. */
-function EntrarConClave() {
+const WHATSAPP_AYUDA = __WHATSAPP_CONTACTO__;
+
+/** Sin link: entrar con WhatsApp y contraseña. */
+function EntrarConContrasena() {
   const navegar = useNavigate();
-  const [clave, setClave] = useState('');
+  const [telefono, setTelefono] = useState('');
+  const [contrasena, setContrasena] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+  const [olvido, setOlvido] = useState(false);
 
   async function entrar(e: FormEvent) {
     e.preventDefault();
     setEnviando(true);
     setError('');
     try {
-      await accesoRepo.entrarConClave(clave);
+      await accesoRepo.entrarConContrasena(telefono, contrasena);
       navegar('/admin', { replace: true });
     } catch (err) {
       setError(mensajeDeError(err));
@@ -68,31 +73,50 @@ function EntrarConClave() {
     }
   }
 
+  const ayuda = WHATSAPP_AYUDA
+    ? `https://wa.me/${WHATSAPP_AYUDA}?text=${encodeURIComponent('Hola! Me olvidé la contraseña de mi panel de Ritorna.')}`
+    : '';
+
   return (
     <>
-      <form id="clave" onSubmit={entrar} className="space-y-4">
-        <Campo
-          etiqueta="Clave de rescate"
-          icono="candado"
-          required
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-          maxLength={60}
-          value={clave}
-          onChange={(e) => setClave(e.target.value)}
-        />
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Entrar a tu panel</h1>
+        <p className="mt-1 text-stone-500">Con el WhatsApp y la contraseña que cargaste.</p>
+      </div>
+      <form id="entrar" onSubmit={entrar} className="space-y-4">
+        <CampoWhatsApp valor={telefono} alCambiar={setTelefono} />
+        <CampoContrasena valor={contrasena} alCambiar={setContrasena} />
         {error && <Aviso>{error}</Aviso>}
       </form>
-      <p className="text-center text-sm text-stone-500">
-        ¿Todavía no tenés cuenta?{' '}
-        <Link to="/alta" className="font-semibold text-tinta underline">
-          Crear mi tarjeta
-        </Link>
-      </p>
+      <div className="space-y-3 text-center text-sm text-stone-500">
+        <button type="button" className="font-semibold text-tinta underline" onClick={() => setOlvido((v) => !v)}>
+          Me olvidé la contraseña
+        </button>
+        {olvido && (
+          <p className="rounded-2xl bg-stone-50 p-3 text-left">
+            Si tenés el panel abierto en otro celular o computadora, cambiala en Ajustes.
+            {ayuda ? (
+              <>
+                {' '}Si no,{' '}
+                <a href={ayuda} target="_blank" rel="noopener noreferrer" className="font-semibold text-tinta underline">
+                  escribinos por WhatsApp
+                </a>{' '}
+                y te ayudamos a entrar.
+              </>
+            ) : (
+              ' Si no, escribinos y te ayudamos a entrar.'
+            )}
+          </p>
+        )}
+        <p>
+          ¿Todavía no tenés cuenta?{' '}
+          <Link to="/alta" className="font-semibold text-tinta underline">
+            Crear mi tarjeta
+          </Link>
+        </p>
+      </div>
       <BarraAccion>
-        <Boton type="submit" form="clave" variante="oscuro" grande icono="flecha" className="w-full" disabled={enviando}>
+        <Boton type="submit" form="entrar" variante="oscuro" grande icono="flecha" className="w-full" disabled={enviando}>
           {enviando ? 'Entrando…' : 'Entrar'}
         </Boton>
       </BarraAccion>

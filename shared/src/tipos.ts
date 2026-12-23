@@ -55,6 +55,8 @@ export interface SesionPanel {
   comercio: { slug: string; nombre: string; colorPrimario: string; colorSecundario: string | null; logoUrl: string | null };
   programa: { metaSellos: number; premio: string; premiosParciales: PremioParcial[] };
   urlPublica: string;
+  /** WhatsApp con el que entra (549...), o null si todavía no cargó WhatsApp y contraseña. */
+  acceso: { telefono: string } | null;
 }
 
 export interface VisitaPendiente {

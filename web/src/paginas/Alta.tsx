@@ -4,8 +4,8 @@ import { accesoRepo } from '../repos/panel.ts';
 import { mensajeDeError } from '../repos/http.ts';
 import { useSinIndexar } from '../componentes/SinIndexar.tsx';
 import { Turnstile } from '../componentes/Turnstile.tsx';
-import { MostrarClave } from '../componentes/MostrarClave.tsx';
-import { Aviso, BarraAccion, Boton, Campo, CampoNumero, Interruptor, LogoRitorna, SelectorBuscable } from '../componentes/ui.tsx';
+import { CampoContrasena, CampoWhatsApp } from '../componentes/Acceso.tsx';
+import { Aviso, BarraAccion, Boton, Campo, CampoNumero, LogoRitorna, SelectorBuscable } from '../componentes/ui.tsx';
 import { RUBROS } from '../utiles/rubros.ts';
 import { urlSitio } from '../utiles/dominios.ts';
 
@@ -23,8 +23,8 @@ export function Alta() {
   const [intentos, setIntentos] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
-  const [clave, setClave] = useState('');
-  const [guardada, setGuardada] = useState(false);
+  const [telefono, setTelefono] = useState('');
+  const [contrasena, setContrasena] = useState('');
 
   async function crear(e: FormEvent) {
     e.preventDefault();
@@ -33,33 +33,13 @@ export function Alta() {
     setEnviando(true);
     setError('');
     try {
-      const r = await accesoRepo.alta({ nombre, rubro, premio, metaSellos: meta, turnstile: token || undefined });
-      setClave(r.claveRescate);
+      await accesoRepo.alta({ nombre, rubro, premio, metaSellos: meta, telefono, contrasena, turnstile: token || undefined });
+      navegar('/admin', { replace: true });
     } catch (err) {
       setError(mensajeDeError(err));
       setIntentos((n) => n + 1);
-    } finally {
       setEnviando(false);
     }
-  }
-
-  if (clave) {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 pt-8 pb-32">
-        <LogoRitorna className="h-8" />
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">¡Listo! Guardá tu clave</h1>
-          <p className="mt-1 text-stone-500">Ya estás adentro en este equipo. La clave te sirve para entrar desde otro.</p>
-        </div>
-        <MostrarClave clave={clave} comercio={nombre} />
-        <Interruptor icono="candado" texto="Ya la guardé" activo={guardada} alCambiar={setGuardada} />
-        <BarraAccion>
-          <Boton grande variante="oscuro" icono="flecha" className="w-full" disabled={!guardada} onClick={() => navegar('/admin', { replace: true })}>
-            Ir a mi panel
-          </Boton>
-        </BarraAccion>
-      </main>
-    );
   }
 
   return (
@@ -77,6 +57,11 @@ export function Alta() {
         <div className="grid grid-cols-[6rem_1fr] items-end gap-2">
           <CampoNumero etiqueta="Visitas" min={1} max={50} required valor={meta} alCambiar={setMeta} />
           <Campo etiqueta="Premio" icono="premio" required maxLength={120} placeholder="Un corte gratis" value={premio} onChange={(e) => setPremio(e.target.value)} />
+        </div>
+        <div className="space-y-4 pt-2">
+          <p className="text-sm text-stone-500">Con estos datos entrás a tu panel desde cualquier celular o computadora.</p>
+          <CampoWhatsApp valor={telefono} alCambiar={setTelefono} />
+          <CampoContrasena nueva valor={contrasena} alCambiar={setContrasena} />
         </div>
         {SITEKEY && <Turnstile sitekey={SITEKEY} alToken={setToken} reiniciar={intentos} />}
         {error && <Aviso>{error}</Aviso>}

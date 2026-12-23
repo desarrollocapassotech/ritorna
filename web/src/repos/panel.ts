@@ -14,15 +14,17 @@ import { pedir } from './http.ts';
 
 export const accesoRepo = {
   entrar: (token: string) => pedir<{ ok: true }>('POST', '/acceso/entrar', { cuerpo: { token } }),
-  entrarConClave: (clave: string) => pedir<{ ok: true }>('POST', '/acceso/rescate', { cuerpo: { clave } }),
-  alta: (datos: { nombre: string; rubro: string; premio: string; metaSellos: number; turnstile?: string }) =>
-    pedir<{ claveRescate: string }>('POST', '/acceso/alta', { cuerpo: datos }),
+  entrarConContrasena: (telefono: string, contrasena: string) =>
+    pedir<{ ok: true }>('POST', '/acceso/contrasena', { cuerpo: { telefono, contrasena } }),
+  alta: (datos: { nombre: string; rubro: string; premio: string; metaSellos: number; telefono: string; contrasena: string; turnstile?: string }) =>
+    pedir<{ ok: true }>('POST', '/acceso/alta', { cuerpo: datos }),
 };
 
 export const panelRepo = {
   sesion: () => pedir<SesionPanel>('GET', '/panel/sesion'),
   salir: () => pedir<{ ok: true }>('POST', '/panel/salir'),
-  nuevaClaveRescate: () => pedir<{ clave: string }>('POST', '/panel/rescate'),
+  guardarAcceso: (datos: { telefono: string; contrasena: string; actual?: string | undefined }) =>
+    pedir<{ acceso: { telefono: string } | null }>('PUT', '/panel/acceso', { cuerpo: datos }),
   pushClave: () => pedir<{ clave: string | null }>('GET', '/panel/push'),
   pushAlta: (s: { endpoint: string; keys: { p256dh: string; auth: string } }) => pedir<{ ok: true }>('POST', '/panel/push', { cuerpo: s }),
   pushBaja: (endpoint: string) => pedir<{ ok: true }>('POST', '/panel/push/baja', { cuerpo: { endpoint } }),

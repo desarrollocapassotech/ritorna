@@ -36,11 +36,15 @@ export const comercio = pgTable(
     colorSecundario: text('color_secundario'),
     logoUrl: text('logo_url'),
     activo: boolean('activo').notNull().default(true),
-    // Hash de la clave de rescate (entrar desde otro equipo sin link). Null si nunca se generó.
-    rescateHash: text('rescate_hash'),
+    // Acceso al panel desde cualquier equipo: WhatsApp (549...) + contraseña (PBKDF2). Null si nunca se cargó.
+    telefono: text('telefono'),
+    claveHash: text('clave_hash'),
+    // Intentos fallidos seguidos: al quinto se bloquea el acceso por un rato.
+    intentosFallidos: integer('intentos_fallidos').notNull().default(0),
+    bloqueadoHasta: instante('bloqueado_hasta'),
     creadoEn: instante('creado_en').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('comercio_slug_uq').on(t.slug), uniqueIndex('comercio_rescate_uq').on(t.rescateHash)],
+  (t) => [uniqueIndex('comercio_slug_uq').on(t.slug), uniqueIndex('comercio_telefono_uq').on(t.telefono)],
 );
 
 export const programa = pgTable(

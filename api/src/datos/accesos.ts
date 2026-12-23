@@ -96,21 +96,6 @@ export async function revocarTodas(db: Db, comercioId: string, ahora: string): P
   return r.length;
 }
 
-/** Crea una sesión para el comercio activo que tiene esa clave de rescate. */
-export async function crearSesionPorRescate(
-  db: Db,
-  args: { rescateHash: string; sesionHash: string; nombreDispositivo: string; ahora: string; venceSesion: string },
-): Promise<{ sesionId: string; comercioId: string } | null> {
-  const r = await filas<{ sesionId: string; comercioId: string }>(
-    db,
-    sql`insert into sesion_comercio (comercio_id, token_hash, nombre_dispositivo, creada_en, ultimo_uso_en, vence_en)
-        select id, ${args.sesionHash}, ${args.nombreDispositivo}, ${args.ahora}, ${args.ahora}, ${args.venceSesion}
-        from comercio where rescate_hash = ${args.rescateHash} and activo
-        returning id as "sesionId", comercio_id as "comercioId"`,
-  );
-  return r[0] ?? null;
-}
-
 export async function crearSesion(
   db: Db,
   args: { comercioId: string; sesionHash: string; nombreDispositivo: string; ahora: string; venceSesion: string },
@@ -121,7 +106,46 @@ export async function crearSesion(
   );
 }
 
-/** Reemplaza la clave de rescate: la anterior deja de servir. */
-export async function guardarRescate(db: Db, comercioId: string, rescateHash: string): Promise<void> {
-  await db.execute(sql`update comercio set rescate_hash = ${rescateHash} where id = ${comercioId}`);
+/** Datos para validar la entrada con WhatsApp + contraseña (solo comercios activos). */
+export async function buscarPorTelefono(
+  db: Db,
+  telefono: string,
+  ahora: string,
+): Promise<{ id: string; claveHash: string | null; bloqueado: boolean } | null> {
+  const r = await filas<{ id: string; claveHash: string | null; bloqueado: boolean }>(
+    db,
+    sql`select id, clave_hash as "claveHash", coalesce(bloqueado_hasta > ${ahora}, false) as bloqueado
+        from comercio where telefono = ${telefono} and activo`,
+  );
+  return r[0] ?? null;
+}
+
+/** Suma un intento fallido; al llegar al tope bloquea hasta `bloqueo` y vuelve a contar desde cero. */
+export async function registrarFallo(db: Db, comercioId: string, tope: number, bloqueo: string): Promise<void> {
+  await db.execute(
+    sql`update comercio set
+          bloqueado_hasta = case when intentos_fallidos + 1 >= ${tope} then ${bloqueo}::timestamptz else bloqueado_hasta end,
+          intentos_fallidos = case when intentos_fallidos + 1 >= ${tope} then 0 else intentos_fallidos + 1 end
+        where id = ${comercioId}`,
+  );
+}
+
+export async function registrarExito(db: Db, comercioId: string): Promise<void> {
+  await db.execute(sql`update comercio set intentos_fallidos = 0, bloqueado_hasta = null where id = ${comercioId}`);
+}
+
+export async function datosAcceso(db: Db, comercioId: string): Promise<{ telefono: string | null; claveHash: string | null } | null> {
+  const r = await filas<{ telefono: string | null; claveHash: string | null }>(
+    db,
+    sql`select telefono, clave_hash as "claveHash" from comercio where id = ${comercioId}`,
+  );
+  return r[0] ?? null;
+}
+
+/** Guarda WhatsApp y contraseña. Tira el error único de Postgres si el WhatsApp ya es de otro comercio. */
+export async function guardarAcceso(db: Db, comercioId: string, telefono: string, claveHash: string): Promise<void> {
+  await db.execute(
+    sql`update comercio set telefono = ${telefono}, clave_hash = ${claveHash}, intentos_fallidos = 0, bloqueado_hasta = null
+        where id = ${comercioId}`,
+  );
 }

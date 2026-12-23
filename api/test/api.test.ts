@@ -321,40 +321,77 @@ describe('API de Ritorna', () => {
     expect((await canjear(1)).status).toBe(201);
   });
 
-  it('un comercio se da de alta solo y vuelve a entrar con su clave de rescate', async () => {
-    const datos = { nombre: 'Barbería Don Juan', rubro: 'Barbería', premio: 'Un corte gratis', metaSellos: 8 };
+  it('un comercio se da de alta solo y vuelve a entrar con WhatsApp y contraseña', async () => {
+    const datos = { nombre: 'Barbería Don Juan', rubro: 'Barbería', premio: 'Un corte gratis', metaSellos: 8, telefono: '0343 15 412-3456', contrasena: 'tijera-2026' };
     const r = await http('POST', '/api/acceso/alta', { cuerpo: datos });
     expect(r.status).toBe(201);
-    const clave: string = r.json.claveRescate;
-    expect(clave).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){3}$/);
     // Queda adentro en este dispositivo
     const sesion = await http('GET', '/api/panel/sesion', { cookie: cookieDe(r.setCookie) });
     expect(sesion.json.comercio).toMatchObject({ slug: 'barberia-don-juan', nombre: 'Barbería Don Juan' });
     expect(sesion.json.programa).toMatchObject({ metaSellos: 8, premio: 'Un corte gratis', premiosParciales: [] });
-    // En la base no queda la clave, solo su hash
-    const guardado = (await db.execute(sql`select rescate_hash from comercio`)) as unknown as { rows: { rescate_hash: string }[] };
-    expect(guardado.rows[0]!.rescate_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(sesion.json.acceso).toEqual({ telefono: '5493434123456' });
+    // En la base no queda la contraseña, solo su hash con sal
+    const guardado = (await db.execute(sql`select clave_hash from comercio`)) as unknown as { rows: { clave_hash: string }[] };
+    expect(guardado.rows[0]!.clave_hash).toMatch(/^pbkdf2-sha256\$\d+\$/);
+    expect(guardado.rows[0]!.clave_hash).not.toContain('tijera');
 
-    // Mismo nombre: otro slug
-    const otro = await http('POST', '/api/acceso/alta', { cuerpo: datos });
+    // Mismo WhatsApp: no deja crear otro comercio
+    const repetido = await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, nombre: 'Otra' } });
+    expect(repetido.status).toBe(409);
+    expect(repetido.json.mensaje).toContain('WhatsApp');
+    // Mismo nombre con otro WhatsApp: otro slug
+    const otro = await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, telefono: '11 1234-5678' } });
     expect((await http('GET', '/api/panel/sesion', { cookie: cookieDe(otro.setCookie) })).json.comercio.slug).toBe('barberia-don-juan-2');
+    // Contraseña corta: rechazada con mensaje claro
+    const corta = await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, telefono: '11 2222-3333', contrasena: '123' } });
+    expect(corta.status).toBe(400);
+    expect(corta.json.mensaje).toContain('8 caracteres');
 
-    // Entrar desde otro equipo: la clave se puede escribir en minúsculas y sin guiones
-    const entrada = await http('POST', '/api/acceso/rescate', { cuerpo: { clave: clave.toLowerCase().replaceAll('-', ' ') } });
+    // Entrar desde otro equipo, con el número escrito de otra forma
+    const entrar = (telefono: string, contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono, contrasena } });
+    const entrada = await entrar('+54 9 343 412 3456', 'tijera-2026');
     expect(entrada.status).toBe(200);
     const cookie = cookieDe(entrada.setCookie);
     expect((await http('GET', '/api/panel/sesion', { cookie })).json.comercio.slug).toBe('barberia-don-juan');
-    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave: 'AAAAA-AAAAA-AAAAA-AAAAA' } })).status).toBe(401);
+    // Contraseña mal y WhatsApp inexistente: mismo error
+    const mal = await entrar('3434123456', 'otra-cosa');
+    const noExiste = await entrar('3435555555', 'tijera-2026');
+    expect([mal.status, noExiste.status]).toEqual([401, 401]);
+    expect(mal.json.mensaje).toBe(noExiste.json.mensaje);
 
-    // Generar una clave nueva invalida la anterior
-    const nueva = await http('POST', '/api/panel/rescate', { cookie });
-    expect(nueva.json.clave).not.toBe(clave);
-    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave } })).status).toBe(401);
-    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave: nueva.json.clave } })).status).toBe(200);
+    // Cambiar la contraseña pide la actual
+    const cambiar = (cuerpo: object) => http('PUT', '/api/panel/acceso', { cookie, cuerpo });
+    expect((await cambiar({ telefono: '3434123456', contrasena: 'peine-nuevo-1' })).status).toBe(401);
+    expect((await cambiar({ telefono: '3434123456', contrasena: 'peine-nuevo-1', actual: 'tijera-2026' })).status).toBe(200);
+    expect((await entrar('3434123456', 'tijera-2026')).status).toBe(401);
+    expect((await entrar('3434123456', 'peine-nuevo-1')).status).toBe(200);
+    // No se puede pasar a un WhatsApp que ya usa otro comercio
+    expect((await cambiar({ telefono: '11 1234-5678', contrasena: 'peine-nuevo-1', actual: 'peine-nuevo-1' })).status).toBe(409);
+  });
+
+  it('tras 5 contraseñas mal seguidas bloquea ese WhatsApp 15 minutos', async () => {
+    await http('POST', '/api/acceso/alta', {
+      cuerpo: { nombre: 'Lavadero', rubro: 'Lavadero de autos', premio: 'Lavado gratis', metaSellos: 5, telefono: '3434123456', contrasena: 'espuma-2026' },
+    });
+    const entrar = (contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono: '3434123456', contrasena } });
+    for (let i = 0; i < 5; i++) expect((await entrar('mal-' + i)).status).toBe(401);
+    // Bloqueado: ni con la buena
+    expect((await entrar('espuma-2026')).status).toBe(429);
+    reloj.avanzarHoras(0.5);
+    expect((await entrar('espuma-2026')).status).toBe(200);
+  });
+
+  it('un comercio sin acceso (creado antes) carga WhatsApp y contraseña sin pedir una actual', async () => {
+    const { link } = await alta(db, reloj, 'viejo');
+    const cookie = cookieDe((await http('POST', '/api/acceso/entrar', { cuerpo: { token: link.split('#')[1] } })).setCookie);
+    expect((await http('GET', '/api/panel/sesion', { cookie })).json.acceso).toBeNull();
+    const r = await http('PUT', '/api/panel/acceso', { cookie, cuerpo: { telefono: '3434123456', contrasena: 'primera-clave' } });
+    expect(r.status).toBe(200);
+    expect(r.json.acceso).toEqual({ telefono: '5493434123456' });
   });
 
   it('el alta pide Turnstile cuando hay secreto, y en producción sin secreto está cerrada', async () => {
-    const datos = { nombre: 'Lavadero', rubro: 'Lavadero de autos', premio: 'Lavado gratis', metaSellos: 5 };
+    const datos = { nombre: 'Lavadero', rubro: 'Lavadero de autos', premio: 'Lavado gratis', metaSellos: 5, telefono: '3434123456', contrasena: 'espuma-2026' };
     const prod = clienteHttp(db, reloj, { ENTORNO: 'produccion' });
     expect((await prod('POST', '/api/acceso/alta', { cuerpo: datos })).status).toBe(409);
     // Con secreto y sin token de Turnstile: rechazado sin llamar a Cloudflare

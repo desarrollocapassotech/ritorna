@@ -4,7 +4,8 @@ import {
   canjeLinkSchema,
   canjeSchema,
   altaPublicaSchema,
-  claveRescateSchema,
+  entrarSchema,
+  accesoSchema,
   suscripcionPushSchema,
   bajaPushSchema,
   configuracionSchema,
@@ -220,17 +221,18 @@ export function crearApp(dep: Dependencias = {}) {
     }
     const r = await comercios.altaPublica(c.var.db, c.var.reloj, datos, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
     ponerCookie(c, r.sesionToken);
-    return c.json({ claveRescate: r.claveRescate }, 201);
+    return c.json({ ok: true }, 201);
   });
 
-  // ----- Público: entrar con la clave de rescate -----
-  api.post('/acceso/rescate', async (c) => {
+  // ----- Público: entrar con WhatsApp + contraseña -----
+  api.post('/acceso/contrasena', async (c) => {
     await limitar(c, c.env.LIMITE_ACCESO, 'acceso');
-    const { clave } = await leer(c, claveRescateSchema);
-    const r = await acceso.entrarConClave(
+    const { telefono, contrasena } = await leer(c, entrarSchema);
+    const r = await acceso.entrarConContrasena(
       c.var.db,
       c.var.reloj,
-      clave,
+      telefono,
+      contrasena,
       acceso.nombreDeDispositivo(c.req.header('User-Agent')),
       getCookie(c, COOKIE_SESION),
     );
@@ -276,7 +278,10 @@ export function crearApp(dep: Dependencias = {}) {
   };
 
   panel.get('/sesion', async (c) => {
-    const conf = await comercios.configuracion(c.var.db, comercioId(c));
+    const [conf, datosAcceso] = await Promise.all([
+      comercios.configuracion(c.var.db, comercioId(c)),
+      acceso.leerAcceso(c.var.db, comercioId(c)),
+    ]);
     const r: SesionPanel = {
       comercio: {
         slug: conf.comercio.slug,
@@ -287,6 +292,7 @@ export function crearApp(dep: Dependencias = {}) {
       },
       programa: { metaSellos: conf.programa.metaSellos, premio: conf.programa.premio, premiosParciales: conf.programa.premiosParciales },
       urlPublica: c.env.URL_PUBLICA,
+      acceso: datosAcceso,
     };
     return c.json(r);
   });
@@ -395,9 +401,11 @@ export function crearApp(dep: Dependencias = {}) {
     return c.json({ enviados });
   });
 
-  panel.post('/rescate', async (c) =>
-    c.json({ clave: await acceso.nuevaClaveRescate(c.var.db, comercioId(c)) }, 201),
-  );
+  panel.put('/acceso', async (c) => {
+    await limitar(c, c.env.LIMITE_ACCESO, 'cambio-acceso');
+    await acceso.cambiarAcceso(c.var.db, comercioId(c), await leer(c, accesoSchema));
+    return c.json({ acceso: await acceso.leerAcceso(c.var.db, comercioId(c)) });
+  });
 
   api.route('/panel', panel);
   api.all('*', (c) => c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404));

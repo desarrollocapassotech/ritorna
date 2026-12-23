@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { achicarImagen, coloresDeImagen } from '../../utiles/imagen.ts';
 import { useAvisar } from '../../componentes/toast.tsx';
 import { RUBROS } from '../../utiles/rubros.ts';
-import { ClaveRescate } from '../../componentes/ClaveRescate.tsx';
+import { AccesoPanel } from '../../componentes/Acceso.tsx';
 import { AvisosPush } from '../../componentes/AvisosPush.tsx';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Configuracion as Conf, PremioParcial, SesionDispositivo } from '@ritorna/shared/web';
@@ -144,8 +144,8 @@ export function Configuracion() {
         <AvisosPush />
       </Seccion>
       <Dispositivos />
-      <Seccion icono="candado" titulo="Clave de rescate">
-        <ClaveRescate comercio={c.nombre} />
+      <Seccion icono="candado" titulo="Entrar desde otro equipo">
+        <AccesoPanel acceso={sesion.acceso} alGuardar={recargar} />
       </Seccion>
     </div>
   );

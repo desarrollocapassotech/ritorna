@@ -1,8 +1,9 @@
 import { altaComercioSchema, MENSAJE_POR_DEFECTO, validar, type AltaComercioEntrada, type AltaPublica, type Configuracion } from '@ritorna/shared';
-import { generarClaveRescate, generarToken } from '../seguridad/tokens.ts';
+import { generarToken } from '../seguridad/tokens.ts';
+import { hashContrasena } from '../seguridad/contrasena.ts';
 import * as comercios from '../datos/comercios.ts';
-import { codigoPg, UNICO_REPETIDO, type Db } from '../datos/db.ts';
-import { abrirSesion, generarLinkAcceso, hashClave } from './acceso.ts';
+import { codigoPg, restriccionPg, UNICO_REPETIDO, type Db } from '../datos/db.ts';
+import { abrirSesion, generarLinkAcceso } from './acceso.ts';
 
 /** Color con el que arranca un comercio nuevo; lo cambia en Ajustes. */
 const COLOR_INICIAL = '#1c1917';
@@ -60,11 +61,10 @@ export function slugDesdeNombre(nombre: string): string {
 
 /**
  * Alta hecha por el propio comercio desde la web. Arma el slug con el nombre (si está tomado,
- * le suma un número), crea la clave de rescate y abre la sesión en este dispositivo.
+ * le suma un número), guarda WhatsApp y contraseña y abre la sesión en este dispositivo.
  */
 export async function altaPublica(db: Db, reloj: Reloj, datos: AltaPublica, nombreDispositivo: string) {
-  const clave = generarClaveRescate();
-  const rescateHash = await hashClave(clave);
+  const claveHash = await hashContrasena(datos.contrasena);
   const base = slugDesdeNombre(datos.nombre);
   const alta = (slug: string): AltaComercioEntrada => ({
     slug,
@@ -81,11 +81,13 @@ export async function altaPublica(db: Db, reloj: Reloj, datos: AltaPublica, nomb
     const v = validar(altaComercioSchema, alta(slug));
     if (!v.ok) throw new ErrorDominio('datos_invalidos', v.mensaje);
     try {
-      const comercioId = await comercios.crearComercio(db, v.datos, rescateHash);
+      const comercioId = await comercios.crearComercio(db, v.datos, { telefono: datos.telefono, claveHash });
       const sesionToken = await abrirSesion(db, reloj, comercioId, nombreDispositivo);
-      return { comercioId, sesionToken, claveRescate: clave };
+      return { comercioId, sesionToken };
     } catch (e) {
       if (codigoPg(e) !== UNICO_REPETIDO) throw e;
+      if (restriccionPg(e) === 'comercio_telefono_uq')
+        throw new ErrorDominio('conflicto', 'Ya hay un comercio con ese WhatsApp. Entrá con tu contraseña.');
     }
   }
   throw new ErrorDominio('conflicto', 'No pudimos crear el comercio. Probá con otro nombre.');

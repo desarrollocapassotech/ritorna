@@ -70,13 +70,18 @@ export async function actualizarConfiguracion(
 }
 
 /** Alta de comercio con su programa, en una sola sentencia. */
-export async function crearComercio(db: Db, alta: AltaComercio, rescateHash: string | null = null): Promise<string> {
+export async function crearComercio(
+  db: Db,
+  alta: AltaComercio,
+  acceso: { telefono: string; claveHash: string } | null = null,
+): Promise<string> {
   const { comercio: c, programa: p } = alta;
   const r = await filas<{ id: string }>(
     db,
     sql`with c as (
-          insert into comercio (slug, nombre, rubro, color_primario, color_secundario, logo_url, rescate_hash)
-          values (${alta.slug}, ${c.nombre}, ${c.rubro}, ${c.colorPrimario}, ${c.colorSecundario}, ${c.logoUrl}, ${rescateHash})
+          insert into comercio (slug, nombre, rubro, color_primario, color_secundario, logo_url, telefono, clave_hash)
+          values (${alta.slug}, ${c.nombre}, ${c.rubro}, ${c.colorPrimario}, ${c.colorSecundario}, ${c.logoUrl},
+            ${acceso?.telefono ?? null}, ${acceso?.claveHash ?? null})
           returning id
         )
         insert into programa (comercio_id, meta_sellos, premio, premios_parciales, dias_para_recordar, mensaje_recordatorio)

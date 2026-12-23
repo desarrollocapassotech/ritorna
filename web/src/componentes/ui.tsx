@@ -57,14 +57,16 @@ export function Campo({
   etiqueta,
   ayuda,
   icono,
+  sufijo,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { etiqueta: string; ayuda?: string; icono?: NombreIcono }) {
+}: InputHTMLAttributes<HTMLInputElement> & { etiqueta: string; ayuda?: string; icono?: NombreIcono; sufijo?: ReactNode }) {
   return (
     <label className="block">
       <span className="mb-2 block text-[15px] font-medium text-stone-700">{etiqueta}</span>
       <span className="relative block">
         {icono && <Icono nombre={icono} className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-stone-400" />}
-        <input {...props} className={`${claseCampo} ${icono ? 'pl-12' : ''}`} />
+        <input {...props} className={`${claseCampo} ${icono ? 'pl-12' : ''} ${sufijo ? 'pr-14' : ''}`} />
+        {sufijo && <span className="absolute top-1/2 right-2 -translate-y-1/2">{sufijo}</span>}
       </span>
       {ayuda && <span className="mt-1.5 block text-xs text-stone-500">{ayuda}</span>}
     </label>

@@ -1,6 +1,7 @@
 // Validaciones con zod/mini: misma semántica que Zod, ~30 veces más liviano en el Worker.
 import * as z from 'zod/mini';
 import { normalizarTelefono } from './telefono.ts';
+import { CONTRASENA_MIN } from './limites.ts';
 
 export const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 
@@ -17,6 +18,12 @@ export const telefonoSchema = z.pipe(
     }
     return n;
   }),
+);
+
+export { CONTRASENA_MIN };
+export const contrasenaSchema = z.string().check(
+  z.minLength(CONTRASENA_MIN, `La contraseña tiene que tener al menos ${CONTRASENA_MIN} caracteres`),
+  z.maxLength(100),
 );
 
 export const colorSchema = z.string().check(z.regex(/^#[0-9a-fA-F]{6}$/, 'Color inválido'));
@@ -52,11 +59,21 @@ export const altaPublicaSchema = z.object({
   rubro: texto(60),
   premio: texto(120),
   metaSellos: entero(1, 50),
+  telefono: telefonoSchema,
+  contrasena: contrasenaSchema,
   turnstile: z.optional(z.string().check(z.maxLength(2048))),
 });
 export type AltaPublica = z.output<typeof altaPublicaSchema>;
 
-export const claveRescateSchema = z.object({ clave: z.string().check(z.minLength(20), z.maxLength(60)) });
+/** Entrar al panel desde cualquier equipo. */
+export const entrarSchema = z.object({ telefono: telefonoSchema, contrasena: z.string().check(z.minLength(1), z.maxLength(100)) });
+
+/** Cargar o cambiar el acceso desde Ajustes. Si ya había contraseña, hace falta la actual. */
+export const accesoSchema = z.object({
+  telefono: telefonoSchema,
+  contrasena: contrasenaSchema,
+  actual: z.optional(z.string().check(z.maxLength(100))),
+});
 
 /** Suscripción push que manda el navegador (PushSubscription.toJSON()). */
 export const suscripcionPushSchema = z.object({
@@ -132,6 +149,7 @@ const NOMBRES_CAMPOS: Record<string, string> = {
   diasParaRecordar: 'los días para recordar',
   mensajeRecordatorio: 'el mensaje de recordatorio',
   slug: 'el slug',
+  contrasena: 'la contraseña',
 };
 
 export type Validacion<T> = { ok: true; datos: T } | { ok: false; mensaje: string };
@@ -141,7 +159,8 @@ export function validar<T>(schema: z.ZodMiniType<T>, valor: unknown): Validacion
   const r = z.safeParse(schema, valor);
   if (r.success) return { ok: true, datos: r.data };
   const issue = r.error.issues[0];
-  if (issue?.code === 'custom' || (issue?.code === 'invalid_format' && issue.message && !issue.message.startsWith('Invalid')))
+  const propio = !!issue?.message && !/^(Invalid|Too )/.test(issue.message);
+  if (issue?.code === 'custom' || (propio && ['invalid_format', 'too_small', 'too_big'].includes(issue!.code)))
     return { ok: false, mensaje: issue.message };
   const campo = [...(issue?.path ?? [])].reverse().find((p) => typeof p === 'string') as string | undefined;
   return { ok: false, mensaje: campo ? `Revisá ${NOMBRES_CAMPOS[campo] ?? campo}` : 'Datos inválidos' };

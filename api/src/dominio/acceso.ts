@@ -1,12 +1,17 @@
 import type { SesionDispositivo } from '@ritorna/shared';
 import * as accesos from '../datos/accesos.ts';
 import type { Db } from '../datos/db.ts';
-import { generarClaveRescate, generarToken, hashToken, normalizarClaveRescate, pareceToken } from '../seguridad/tokens.ts';
+import { generarToken, hashToken, pareceToken } from '../seguridad/tokens.ts';
+import { hashContrasena, verificarContrasena } from '../seguridad/contrasena.ts';
+import { codigoPg, UNICO_REPETIDO } from '../datos/db.ts';
 import { ErrorDominio } from './errores.ts';
 import { momento, sumarDias, sumarHoras, type Reloj } from './reloj.ts';
 
 export const DIAS_SESION = 90;
 export const HORAS_LINK = 24;
+/** Tras 5 contraseñas mal seguidas, el WhatsApp queda bloqueado 15 minutos. */
+export const TOPE_INTENTOS = 5;
+export const MINUTOS_BLOQUEO = 15;
 
 /** Genera un link de acceso de un solo uso que vence en 24 horas. */
 export async function generarLinkAcceso(db: Db, reloj: Reloj, comercioId: string, urlPublica: string): Promise<string> {
@@ -37,22 +42,55 @@ export async function entrarConLink(db: Db, reloj: Reloj, token: string, nombreD
   return { sesionToken, comercioId: r.comercioId };
 }
 
-/** Entrar con la clave de rescate. Igual que con el link, cierra la sesión anterior de este navegador. */
-export async function entrarConClave(db: Db, reloj: Reloj, clave: string, nombreDispositivo: string, sesionAnterior?: string) {
-  const normal = normalizarClaveRescate(clave);
-  if (!normal) throw new ErrorDominio('no_autorizado', 'La clave no es válida');
+/** Entrar con WhatsApp + contraseña. Igual que con el link, cierra la sesión anterior de este navegador. */
+export async function entrarConContrasena(
+  db: Db,
+  reloj: Reloj,
+  telefono: string,
+  contrasena: string,
+  nombreDispositivo: string,
+  sesionAnterior?: string,
+) {
   const { ahora, fecha } = momento(reloj);
+  const c = await accesos.buscarPorTelefono(db, telefono, ahora);
+  if (c?.bloqueado) throw new ErrorDominio('limite', `Demasiados intentos. Esperá ${MINUTOS_BLOQUEO} minutos y probá de nuevo.`);
+  // Siempre se calcula el hash, exista o no el WhatsApp: así la demora no delata qué números están registrados.
+  const ok = await verificarContrasena(contrasena, c?.claveHash ?? null);
+  if (!c || !ok) {
+    if (c) await accesos.registrarFallo(db, c.id, TOPE_INTENTOS, new Date(fecha.getTime() + MINUTOS_BLOQUEO * 60_000).toISOString());
+    throw new ErrorDominio('no_autorizado', 'El WhatsApp o la contraseña no coinciden');
+  }
+  await accesos.registrarExito(db, c.id);
   const sesionToken = generarToken();
-  const r = await accesos.crearSesionPorRescate(db, {
-    rescateHash: await hashToken(normal),
+  await accesos.crearSesion(db, {
+    comercioId: c.id,
     sesionHash: await hashToken(sesionToken),
     nombreDispositivo: nombreDispositivo.slice(0, 80),
     ahora,
     venceSesion: sumarDias(fecha, DIAS_SESION),
   });
-  if (!r) throw new ErrorDominio('no_autorizado', 'La clave no es válida');
-  if (pareceToken(sesionAnterior)) await accesos.revocarPorToken(db, r.comercioId, await hashToken(sesionAnterior), ahora);
-  return { sesionToken, comercioId: r.comercioId };
+  if (pareceToken(sesionAnterior)) await accesos.revocarPorToken(db, c.id, await hashToken(sesionAnterior), ahora);
+  return { sesionToken, comercioId: c.id };
+}
+
+/** WhatsApp con el que entra el comercio, o null si todavía no cargó acceso. */
+export async function leerAcceso(db: Db, comercioId: string): Promise<{ telefono: string } | null> {
+  const a = await accesos.datosAcceso(db, comercioId);
+  return a?.telefono && a.claveHash ? { telefono: a.telefono } : null;
+}
+
+/** Carga o cambia WhatsApp y contraseña. Si ya tenía contraseña, pide la actual. */
+export async function cambiarAcceso(db: Db, comercioId: string, datos: { telefono: string; contrasena: string; actual?: string | undefined }) {
+  const a = await accesos.datosAcceso(db, comercioId);
+  if (!a) throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+  if (a.claveHash && !(await verificarContrasena(datos.actual ?? '', a.claveHash)))
+    throw new ErrorDominio('no_autorizado', 'La contraseña actual no coincide');
+  try {
+    await accesos.guardarAcceso(db, comercioId, datos.telefono, await hashContrasena(datos.contrasena));
+  } catch (e) {
+    if (codigoPg(e) === UNICO_REPETIDO) throw new ErrorDominio('conflicto', 'Ese WhatsApp ya está en uso en otro comercio');
+    throw e;
+  }
 }
 
 /** Sesión nueva para un comercio (por ejemplo, recién dado de alta). */
@@ -68,15 +106,6 @@ export async function abrirSesion(db: Db, reloj: Reloj, comercioId: string, nomb
   });
   return sesionToken;
 }
-
-/** Clave de rescate nueva para el comercio (la anterior deja de servir). Devuelve la clave para mostrarla una vez. */
-export async function nuevaClaveRescate(db: Db, comercioId: string): Promise<string> {
-  const clave = generarClaveRescate();
-  await accesos.guardarRescate(db, comercioId, await hashClave(clave));
-  return clave;
-}
-
-export const hashClave = (clave: string) => hashToken(normalizarClaveRescate(clave)!);
 
 export interface SesionActiva {
   sesionId: string;
