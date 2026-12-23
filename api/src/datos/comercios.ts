@@ -74,14 +74,15 @@ export async function crearComercio(
   db: Db,
   alta: AltaComercio,
   acceso: { telefono: string; claveHash: string } | null = null,
+  pendiente = false,
 ): Promise<string> {
   const { comercio: c, programa: p } = alta;
   const r = await filas<{ id: string }>(
     db,
     sql`with c as (
-          insert into comercio (slug, nombre, rubro, color_primario, color_secundario, logo_url, telefono, clave_hash)
+          insert into comercio (slug, nombre, rubro, color_primario, color_secundario, logo_url, telefono, clave_hash, activo, pendiente)
           values (${alta.slug}, ${c.nombre}, ${c.rubro}, ${c.colorPrimario}, ${c.colorSecundario}, ${c.logoUrl},
-            ${acceso?.telefono ?? null}, ${acceso?.claveHash ?? null})
+            ${acceso?.telefono ?? null}, ${acceso?.claveHash ?? null}, ${!pendiente}, ${pendiente})
           returning id
         )
         insert into programa (comercio_id, meta_sellos, premio, premios_parciales, dias_para_recordar, mensaje_recordatorio)

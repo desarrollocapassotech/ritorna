@@ -160,6 +160,8 @@ export interface ComercioGestion {
   telefono: string | null;
   activo: boolean;
   suscripto: boolean;
+  /** Se dio de alta y todavía no se confirmó su suscripción. */
+  pendiente: boolean;
   creadoEn: string;
   clientes: number;
   /** Visitas aprobadas en los últimos 30 días. */

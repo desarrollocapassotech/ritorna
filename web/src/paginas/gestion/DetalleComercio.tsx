@@ -42,7 +42,15 @@ export function DetalleComercio() {
     try {
       await gestionRepo.cambiarEstado(id, cambios);
       avisar(
-        cambios.activo === true ? 'Comercio reactivado' : cambios.activo === false ? 'Comercio suspendido' : cambios.suscripto ? 'Marcado como suscripto' : 'Marcado como no suscripto',
+        cambios.suscripto && d?.comercio.pendiente
+          ? 'Comercio activado: ya puede entrar'
+          : cambios.activo === true
+            ? 'Comercio reactivado'
+            : cambios.activo === false
+              ? 'Comercio suspendido'
+              : cambios.suscripto
+                ? 'Marcado como suscripto'
+                : 'Marcado como no suscripto',
       );
       setConfirmarSuspension(false);
       await cargar();
@@ -81,6 +89,17 @@ export function DetalleComercio() {
         </div>
         <Estado c={c} />
       </div>
+
+      {c.pendiente && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 ring-inset">
+          <p className="min-w-0 flex-1 text-sm text-amber-900">
+            Se dio de alta y <strong>espera la suscripción</strong>: no puede entrar ni se ve su tarjeta. Cuando veas su suscripción en Mercado Pago, activalo.
+          </p>
+          <Boton variante="oscuro" icono="check" disabled={ocupado} onClick={() => void cambiarEstado({ suscripto: true })}>
+            Ya se suscribió: activar
+          </Boton>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Dato icono="clientes" valor={c.clientes} texto="Clientes" />
@@ -126,11 +145,17 @@ export function DetalleComercio() {
         </Seccion>
 
         <Seccion icono="candado" titulo="Acceso">
-          <p className="text-sm text-stone-500">Si no puede entrar, generale un link de un solo uso (vence en 24 horas) y mandáselo vos.</p>
-          <Boton variante="oscuro" icono="link" className="w-full" disabled={ocupado || !c.activo} onClick={() => void generarLink()}>
-            Generar link de entrada
-          </Boton>
-          {c.activo ? (
+          {c.pendiente ? (
+            <p className="text-sm text-stone-500">Entra con su WhatsApp y contraseña cuando lo actives.</p>
+          ) : (
+            <>
+              <p className="text-sm text-stone-500">Si no puede entrar, generale un link de un solo uso (vence en 24 horas) y mandáselo vos.</p>
+              <Boton variante="oscuro" icono="link" className="w-full" disabled={ocupado || !c.activo} onClick={() => void generarLink()}>
+                Generar link de entrada
+              </Boton>
+            </>
+          )}
+          {c.pendiente ? null : c.activo ? (
             <Boton variante="peligro" icono="alerta" className="w-full" disabled={ocupado} onClick={() => setConfirmarSuspension(true)}>
               Suspender comercio
             </Boton>

@@ -7,7 +7,7 @@ import { Aviso, BotonIcono, Caja, Cargando, Vacio } from '../../componentes/ui.t
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { diasDePrueba, Estado, haceCuanto } from './utiles.tsx';
 
-type Filtro = 'todos' | 'prueba' | 'vencida' | 'suspendidos';
+type Filtro = 'todos' | 'pendientes' | 'prueba' | 'vencida' | 'suspendidos';
 
 export function ListaComercios() {
   const [lista, setLista] = useState<ComercioGestion[] | null>(null);
@@ -33,9 +33,10 @@ export function ListaComercios() {
     const l = lista ?? [];
     return {
       todos: l.length,
+      pendientes: l.filter((c) => c.pendiente).length,
       prueba: l.filter((c) => c.activo && diasDePrueba(c.creadoEn) > 0).length,
       vencida: l.filter((c) => c.activo && diasDePrueba(c.creadoEn) <= 0).length,
-      suspendidos: l.filter((c) => !c.activo).length,
+      suspendidos: l.filter((c) => !c.activo && !c.pendiente).length,
     };
   }, [lista]);
 
@@ -45,7 +46,8 @@ export function ListaComercios() {
     return (lista ?? []).filter((c) => {
       if (filtro === 'prueba' && !(c.activo && diasDePrueba(c.creadoEn) > 0)) return false;
       if (filtro === 'vencida' && !(c.activo && diasDePrueba(c.creadoEn) <= 0)) return false;
-      if (filtro === 'suspendidos' && c.activo) return false;
+      if (filtro === 'pendientes' && !c.pendiente) return false;
+      if (filtro === 'suspendidos' && (c.activo || c.pendiente)) return false;
       if (!q) return true;
       return (
         c.nombre.toLowerCase().includes(q) ||
@@ -60,6 +62,7 @@ export function ListaComercios() {
 
   const filtros: { id: Filtro; texto: string }[] = [
     { id: 'todos', texto: 'Todos' },
+    { id: 'pendientes', texto: 'Esperan suscripción' },
     { id: 'prueba', texto: 'En prueba' },
     { id: 'vencida', texto: 'Prueba terminada' },
     { id: 'suspendidos', texto: 'Suspendidos' },

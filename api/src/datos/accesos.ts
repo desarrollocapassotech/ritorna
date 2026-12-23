@@ -106,16 +106,16 @@ export async function crearSesion(
   );
 }
 
-/** Datos para validar la entrada con WhatsApp + contraseña (solo comercios activos). */
+/** Datos para validar la entrada con WhatsApp + contraseña (comercios activos o pendientes de suscripción). */
 export async function buscarPorTelefono(
   db: Db,
   telefono: string,
   ahora: string,
-): Promise<{ id: string; claveHash: string | null; bloqueado: boolean } | null> {
-  const r = await filas<{ id: string; claveHash: string | null; bloqueado: boolean }>(
+): Promise<{ id: string; claveHash: string | null; bloqueado: boolean; pendiente: boolean } | null> {
+  const r = await filas<{ id: string; claveHash: string | null; bloqueado: boolean; pendiente: boolean }>(
     db,
-    sql`select id, clave_hash as "claveHash", coalesce(bloqueado_hasta > ${ahora}, false) as bloqueado
-        from comercio where telefono = ${telefono} and activo`,
+    sql`select id, clave_hash as "claveHash", coalesce(bloqueado_hasta > ${ahora}, false) as bloqueado, pendiente
+        from comercio where telefono = ${telefono} and (activo or pendiente)`,
   );
   return r[0] ?? null;
 }

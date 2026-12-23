@@ -44,6 +44,8 @@ export const comercio = pgTable(
     bloqueadoHasta: instante('bloqueado_hasta'),
     // Lo marca el dueño de Ritorna en el admin cuando el comercio se suscribe (no hay integración con Mercado Pago).
     suscripto: boolean('suscripto').notNull().default(false),
+    /** Se dio de alta solo y espera la suscripción: no entra al panel ni muestra su tarjeta hasta activarlo. */
+    pendiente: boolean('pendiente').notNull().default(false),
     creadoEn: instante('creado_en').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('comercio_slug_uq').on(t.slug), uniqueIndex('comercio_telefono_uq').on(t.telefono)],

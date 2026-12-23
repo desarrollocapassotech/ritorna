@@ -1,0 +1,1 @@
+ALTER TABLE "comercio" ADD COLUMN "pendiente" boolean DEFAULT false NOT NULL;

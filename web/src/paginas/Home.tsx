@@ -586,9 +586,9 @@ const preguntas: { p: string; r: string }[] = [
   { p: '¿Mis clientes tienen que bajar una app?', r: 'No. Escanean el QR con la cámara y la tarjeta se abre en el navegador.' },
   {
     p: '¿Cuánto cuesta?',
-    r: `Los primeros ${DIAS_PRUEBA} días son gratis. Después es una suscripción mensual por Mercado Pago.`,
+    r: `Es una suscripción mensual por Mercado Pago. Te suscribís al crear tu cuenta y no se te cobra nada hasta dentro de ${DIAS_PRUEBA} días.`,
   },
-  { p: '¿Necesito tarjeta para probarlo?', r: 'No. Te registrás con tu WhatsApp y una contraseña, y listo.' },
+  { p: '¿Cuándo puedo empezar?', r: 'Apenas confirmamos tu suscripción activamos tu cuenta y entrás con tu WhatsApp y contraseña.' },
   { p: '¿Y si alguien se suma sellos de más?', r: 'No puede: cada sello lo aprobás vos desde tu celular.' },
   { p: '¿Puedo cambiar el premio?', r: 'Sí, cuando quieras desde Ajustes. Hasta podés sumar premios en el camino.' },
   { p: '¿Qué pasa si mi cliente cambia de celular?', r: 'Pone su número, vos lo aprobás y sigue con los mismos sellos.' },

@@ -72,6 +72,7 @@ export async function detalle(db: Db, reloj: Reloj, id: string, urlPublica: stri
 export async function linkDeEntrada(db: Db, reloj: Reloj, id: string, urlPublica: string): Promise<string> {
   const c = await gestion.buscar(db, id, momento(reloj).hoy);
   if (!c) throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+  if (c.pendiente) throw new ErrorDominio('conflicto', 'Todavía espera la suscripción: marcalo como suscripto para activarlo');
   if (!c.activo) throw new ErrorDominio('conflicto', 'El comercio está suspendido: reactivalo antes de mandarle un link');
   return generarLinkAcceso(db, reloj, id, urlPublica);
 }

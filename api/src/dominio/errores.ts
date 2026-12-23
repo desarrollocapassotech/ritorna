@@ -4,7 +4,8 @@ export type CodigoError =
   | 'no_autorizado'
   | 'conflicto'
   | 'insuficiente'
-  | 'limite';
+  | 'limite'
+  | 'pendiente';
 
 export class ErrorDominio extends Error {
   readonly codigo: CodigoError;

@@ -6,7 +6,7 @@ import { iso } from './sql.ts';
 // Consultas del admin de comercios. Ven todos los comercios: solo las usa la sesión de gestión.
 
 const COLUMNAS = (desde: string) => sql`
-  c.id, c.slug, c.nombre, c.rubro, c.telefono, c.activo, c.suscripto, ${iso('c.creado_en')} as "creadoEn",
+  c.id, c.slug, c.nombre, c.rubro, c.telefono, c.activo, c.suscripto, c.pendiente, ${iso('c.creado_en')} as "creadoEn",
   (select count(*)::int from cliente where comercio_id = c.id) as clientes,
   (select count(*)::int from visita where comercio_id = c.id and estado = 'aprobada' and fecha_local >= ${desde}) as "visitas30",
   (select count(*)::int from canje where comercio_id = c.id) as canjes,
@@ -38,14 +38,24 @@ export async function clientes(db: Db, comercioId: string, limite = 500): Promis
   );
 }
 
-/** Activa o suspende. Al suspender se cierran sus sesiones del panel. Devuelve false si no existe. */
+/** Marca la suscripción. Si estaba pendiente, confirmarla lo activa. Devuelve false si no existe. */
 export async function marcarSuscripto(db: Db, comercioId: string, suscripto: boolean): Promise<boolean> {
-  const r = await filas<{ id: string }>(db, sql`update comercio set suscripto = ${suscripto} where id = ${comercioId} returning id`);
+  const r = await filas<{ id: string }>(
+    db,
+    sql`update comercio set suscripto = ${suscripto},
+          activo = case when pendiente and ${suscripto} then true else activo end,
+          pendiente = pendiente and not ${suscripto}
+        where id = ${comercioId} returning id`,
+  );
   return r.length > 0;
 }
 
+/** Activa o suspende (activar a mano también saca de pendiente). Al suspender se cierran sus sesiones. */
 export async function cambiarActivo(db: Db, comercioId: string, activo: boolean, ahora: string): Promise<boolean> {
-  const r = await filas<{ id: string }>(db, sql`update comercio set activo = ${activo} where id = ${comercioId} returning id`);
+  const r = await filas<{ id: string }>(
+    db,
+    sql`update comercio set activo = ${activo}, pendiente = pendiente and not ${activo} where id = ${comercioId} returning id`,
+  );
   if (r.length === 0) return false;
   if (!activo)
     await db.execute(sql`update sesion_comercio set revocada_en = ${ahora} where comercio_id = ${comercioId} and revocada_en is null`);

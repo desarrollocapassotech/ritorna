@@ -41,13 +41,14 @@ const SEGUNDOS_SESION = acceso.DIAS_SESION * 86_400;
 /** El ticket de novedades dura 12 horas: la base solo despierta cuando hay un pedido de verdad. */
 const MS_TICKET = 12 * 3_600_000;
 
-const ESTADO_HTTP: Record<CodigoError, 400 | 401 | 404 | 409 | 429> = {
+const ESTADO_HTTP: Record<CodigoError, 400 | 401 | 403 | 404 | 409 | 429> = {
   datos_invalidos: 400,
   no_autorizado: 401,
   no_encontrado: 404,
   conflicto: 409,
   insuficiente: 409,
   limite: 429,
+  pendiente: 403,
 };
 
 export interface Dependencias {
@@ -240,9 +241,9 @@ export function crearApp(dep: Dependencias = {}) {
     } else if (c.env.ENTORNO === 'produccion') {
       throw new ErrorDominio('conflicto', 'El alta no está disponible por ahora');
     }
-    const r = await comercios.altaPublica(c.var.db, c.var.reloj, datos, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
-    ponerCookie(c, r.sesionToken);
-    return c.json({ ok: true }, 201);
+    // Queda pendiente: entra al panel recién cuando se confirma la suscripción.
+    await comercios.altaPublica(c.var.db, datos);
+    return c.json({ ok: true, pendiente: true }, 201);
   });
 
   // ----- Público: entrar con WhatsApp + contraseña -----

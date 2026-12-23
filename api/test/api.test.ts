@@ -322,12 +322,25 @@ describe('API de Ritorna', () => {
     expect((await canjear(1)).status).toBe(201);
   });
 
-  it('un comercio se da de alta solo y vuelve a entrar con WhatsApp y contraseña', async () => {
+  it('un comercio se da de alta solo, queda pendiente de suscripción y después entra con WhatsApp y contraseña', async () => {
     const datos = { nombre: 'Barbería Don Juan', rubro: 'Barbería', premio: 'Un corte gratis', metaSellos: 8, telefono: '0343 15 412-3456', contrasena: 'tijera-2026' };
     const r = await http('POST', '/api/acceso/alta', { cuerpo: datos });
     expect(r.status).toBe(201);
-    // Queda adentro en este dispositivo
-    const sesion = await http('GET', '/api/panel/sesion', { cookie: cookieDe(r.setCookie) });
+    expect(r.json).toEqual({ ok: true, pendiente: true });
+    // Pendiente: sin sesión, sin tarjeta pública y sin entrar (aunque la contraseña esté bien)
+    expect(r.setCookie).toBeFalsy();
+    expect((await http('GET', '/api/publico/comercios/barberia-don-juan')).status).toBe(404);
+    const entrar = (telefono: string, contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono, contrasena } });
+    const esperando = await entrar('3434123456', 'tijera-2026');
+    expect(esperando.status).toBe(403);
+    expect(esperando.json.error).toBe('pendiente');
+    // Con la contraseña mal no se cuenta que existe
+    expect((await entrar('3434123456', 'otra-cosa')).status).toBe(401);
+    // Se confirma la suscripción (desde el admin) y ya entra
+    await db.execute(sql`update comercio set pendiente = false, activo = true, suscripto = true`);
+    const primera = await entrar('3434123456', 'tijera-2026');
+    expect(primera.status).toBe(200);
+    const sesion = await http('GET', '/api/panel/sesion', { cookie: cookieDe(primera.setCookie) });
     expect(sesion.json.comercio).toMatchObject({ slug: 'barberia-don-juan', nombre: 'Barbería Don Juan' });
     expect(sesion.json.programa).toMatchObject({ metaSellos: 8, premio: 'Un corte gratis', premiosParciales: [] });
     expect(sesion.json.acceso).toEqual({ telefono: '5493434123456' });
@@ -341,15 +354,15 @@ describe('API de Ritorna', () => {
     expect(repetido.status).toBe(409);
     expect(repetido.json.mensaje).toContain('WhatsApp');
     // Mismo nombre con otro WhatsApp: otro slug
-    const otro = await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, telefono: '11 1234-5678' } });
-    expect((await http('GET', '/api/panel/sesion', { cookie: cookieDe(otro.setCookie) })).json.comercio.slug).toBe('barberia-don-juan-2');
+    expect((await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, telefono: '11 1234-5678' } })).status).toBe(201);
+    const slugs = (await db.execute(sql`select slug from comercio order by slug`)) as unknown as { rows: { slug: string }[] };
+    expect(slugs.rows.map((x) => x.slug)).toEqual(['barberia-don-juan', 'barberia-don-juan-2']);
     // Contraseña corta: rechazada con mensaje claro
     const corta = await http('POST', '/api/acceso/alta', { cuerpo: { ...datos, telefono: '11 2222-3333', contrasena: '123' } });
     expect(corta.status).toBe(400);
     expect(corta.json.mensaje).toContain('8 caracteres');
 
     // Entrar desde otro equipo, con el número escrito de otra forma
-    const entrar = (telefono: string, contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono, contrasena } });
     const entrada = await entrar('+54 9 343 412 3456', 'tijera-2026');
     expect(entrada.status).toBe(200);
     const cookie = cookieDe(entrada.setCookie);
@@ -374,6 +387,7 @@ describe('API de Ritorna', () => {
     await http('POST', '/api/acceso/alta', {
       cuerpo: { nombre: 'Lavadero', rubro: 'Lavadero de autos', premio: 'Lavado gratis', metaSellos: 5, telefono: '3434123456', contrasena: 'espuma-2026' },
     });
+    await db.execute(sql`update comercio set pendiente = false, activo = true`);
     const entrar = (contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono: '3434123456', contrasena } });
     for (let i = 0; i < 5; i++) expect((await entrar('mal-' + i)).status).toBe(401);
     // Bloqueado: ni con la buena
@@ -508,6 +522,16 @@ describe('API de Ritorna', () => {
     expect(Date.parse(ses.suscripcion.pruebaHasta) - Date.parse(lista.json[0].creadoEn)).toBe(60 * 86_400_000);
     expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { suscripto: true } })).status).toBe(200);
     expect((await admin('GET', '/api/gestion/comercios', { cookie })).json[0]).toMatchObject({ suscripto: true, activo: true });
+
+    // Alta desde la web: llega pendiente, sin link de entrada; al marcarlo suscripto queda activo y entra
+    const datos = { nombre: 'Uñas Lu', rubro: 'Manicuría / uñas', premio: 'Esmaltado gratis', metaSellos: 6, telefono: '3435000111', contrasena: 'esmalte-2026' };
+    expect((await http('POST', '/api/acceso/alta', { cuerpo: datos })).status).toBe(201);
+    const nuevo = (await admin('GET', '/api/gestion/comercios', { cookie })).json[0];
+    expect(nuevo).toMatchObject({ slug: 'unas-lu', pendiente: true, activo: false, suscripto: false, telefono: '5493435000111' });
+    expect((await admin('POST', `/api/gestion/comercios/${nuevo.id}/link`, { cookie })).status).toBe(409);
+    expect((await admin('POST', `/api/gestion/comercios/${nuevo.id}/estado`, { cookie, cuerpo: { suscripto: true } })).status).toBe(200);
+    expect((await admin('GET', `/api/gestion/comercios/${nuevo.id}`, { cookie })).json.comercio).toMatchObject({ pendiente: false, activo: true, suscripto: true });
+    expect((await http('POST', '/api/acceso/contrasena', { cuerpo: { telefono: datos.telefono, contrasena: datos.contrasena } })).status).toBe(200);
 
     // Vence a las 12 horas
     reloj.avanzarHoras(13);

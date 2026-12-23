@@ -61,6 +61,8 @@ export async function entrarConContrasena(
     throw new ErrorDominio('no_autorizado', 'El WhatsApp o la contraseña no coinciden');
   }
   await accesos.registrarExito(db, c.id);
+  // Solo con la contraseña correcta se cuenta que la cuenta espera la suscripción.
+  if (c.pendiente) throw new ErrorDominio('pendiente', 'Tu cuenta se activa cuando confirmemos tu suscripción a Mercado Pago.');
   const sesionToken = generarToken();
   await accesos.crearSesion(db, {
     comercioId: c.id,
@@ -98,20 +100,6 @@ export async function cambiarAcceso(db: Db, comercioId: string, datos: { telefon
     if (codigoPg(e) === UNICO_REPETIDO) throw new ErrorDominio('conflicto', 'Ese WhatsApp ya está en uso en otro comercio');
     throw e;
   }
-}
-
-/** Sesión nueva para un comercio (por ejemplo, recién dado de alta). */
-export async function abrirSesion(db: Db, reloj: Reloj, comercioId: string, nombreDispositivo: string) {
-  const { ahora, fecha } = momento(reloj);
-  const sesionToken = generarToken();
-  await accesos.crearSesion(db, {
-    comercioId,
-    sesionHash: await hashToken(sesionToken),
-    nombreDispositivo: nombreDispositivo.slice(0, 80),
-    ahora,
-    venceSesion: sumarDias(fecha, DIAS_SESION),
-  });
-  return sesionToken;
 }
 
 export interface SesionActiva {

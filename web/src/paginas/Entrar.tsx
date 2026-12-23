@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { accesoRepo } from '../repos/panel.ts';
-import { mensajeDeError } from '../repos/http.ts';
+import { ErrorHttp, mensajeDeError } from '../repos/http.ts';
+import { DIAS_PRUEBA } from '@ritorna/shared/web';
+import { CuentaPendiente } from '../componentes/Suscripcion.tsx';
 import { useSinIndexar } from '../componentes/SinIndexar.tsx';
 import { Aviso, BarraAccion, Boton, LogoRitorna } from '../componentes/ui.tsx';
 import { CampoContrasena, CampoWhatsApp } from '../componentes/Acceso.tsx';
@@ -59,6 +61,7 @@ function EntrarConContrasena() {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
   const [olvido, setOlvido] = useState(false);
+  const [pendiente, setPendiente] = useState(false);
 
   async function entrar(e: FormEvent) {
     e.preventDefault();
@@ -68,6 +71,7 @@ function EntrarConContrasena() {
       await accesoRepo.entrarConContrasena(telefono, contrasena);
       navegar('/admin', { replace: true });
     } catch (err) {
+      if (err instanceof ErrorHttp && err.codigo === 'pendiente') return setPendiente(true);
       setError(mensajeDeError(err));
       setEnviando(false);
     }
@@ -76,6 +80,8 @@ function EntrarConContrasena() {
   const ayuda = WHATSAPP_AYUDA
     ? `https://wa.me/${WHATSAPP_AYUDA}?text=${encodeURIComponent('Hola! Me olvidé la contraseña de mi panel de Ritorna.')}`
     : '';
+
+  if (pendiente) return <CuentaPendiente diasPrueba={DIAS_PRUEBA} />;
 
   return (
     <>
