@@ -6,6 +6,8 @@ import {
   altaPublicaSchema,
   entrarSchema,
   accesoSchema,
+  entrarGestionSchema,
+  estadoComercioSchema,
   suscripcionPushSchema,
   bajaPushSchema,
   configuracionSchema,
@@ -25,6 +27,7 @@ import { avisarComercio, type Aviso } from '../dominio/avisos.ts';
 import * as push from '../datos/push.ts';
 import * as clientes from '../dominio/clientes.ts';
 import * as comercios from '../dominio/comercios.ts';
+import * as gestion from '../dominio/gestion.ts';
 import { ErrorDominio, type CodigoError } from '../dominio/errores.ts';
 import { relojSistema, type Reloj } from '../dominio/reloj.ts';
 import type { Bindings, Entorno, Limitador } from './entorno.ts';
@@ -32,6 +35,7 @@ import { leerNovedad, marcarNovedad } from './novedades.ts';
 import { firmarTicket, verificarTicket } from '../seguridad/ticket.ts';
 
 export const COOKIE_SESION = '__Host-ritorna_sesion';
+export const COOKIE_GESTION = '__Host-ritorna_gestion';
 const SEGUNDOS_SESION = acceso.DIAS_SESION * 86_400;
 /** El ticket de novedades dura 12 horas: la base solo despierta cuando hay un pedido de verdad. */
 const MS_TICKET = 12 * 3_600_000;
@@ -66,6 +70,18 @@ export function crearApp(dep: Dependencias = {}) {
     const url = new URL(c.req.url);
     const deApp = new URL(c.env.URL_PUBLICA);
     const sitio = c.env.URL_SITIO ? new URL(c.env.URL_SITIO) : null;
+    const admin = c.env.URL_ADMIN ? new URL(c.env.URL_ADMIN) : null;
+    // El admin de comercios vive solo en su host (en desarrollo, en /gestion del mismo).
+    if (admin && admin.host !== deApp.host) {
+      const esGestion = /^\/(gestion(\/|$)|api\/gestion(\/|$))/.test(url.pathname);
+      if (url.host === admin.host) {
+        if (url.pathname === '/') return c.redirect('/gestion', 302);
+        // Además del admin, solo archivos (assets, íconos, robots.txt).
+        if (esGestion || /\.[a-z0-9]+$/i.test(url.pathname)) return next();
+        return c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404);
+      }
+      if (esGestion) return c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404);
+    }
     if (sitio && url.host === sitio.host && url.host !== deApp.host) {
       // En el sitio solo vive la home (y sus archivos); el resto se va a la app con el mismo camino.
       if (url.pathname === '/' || url.pathname === '/robots.txt') return next();
@@ -91,6 +107,8 @@ export function crearApp(dep: Dependencias = {}) {
   app.get('/admin/*', sinIndexar);
   app.get('/entrar', sinIndexar);
   app.get('/alta', sinIndexar);
+  app.get('/gestion', sinIndexar);
+  app.get('/gestion/*', sinIndexar);
   app.get('/c/*', sinIndexar);
 
   // ---------- API ----------
@@ -108,7 +126,9 @@ export function crearApp(dep: Dependencias = {}) {
   // Toda operación que modifica datos tiene que venir de la propia URL pública.
   api.use('*', async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
-      const esperado = new URL(c.env.URL_PUBLICA).origin;
+      // El admin de comercios llama a la API desde su propio dominio.
+      const deGestion = c.req.path.startsWith('/api/gestion/') && c.env.URL_ADMIN;
+      const esperado = new URL(deGestion ? c.env.URL_ADMIN! : c.env.URL_PUBLICA).origin;
       if (c.req.header('Origin') !== esperado) {
         return c.json({ error: 'origen_invalido', mensaje: 'Origen no permitido' }, 403);
       }
@@ -408,6 +428,61 @@ export function crearApp(dep: Dependencias = {}) {
   });
 
   api.route('/panel', panel);
+
+  // ----- Admin de comercios (dueño de Ritorna) -----
+  const gestionApi = new Hono<Entorno>();
+  const configGestion = (c: Context<Entorno>): gestion.ConfigGestion => ({ claveHash: c.env.ADMIN_CLAVE_HASH, secreto: c.env.SECRETO_PANEL });
+  const CLAVE_FALLOS = 'gestion:fallos';
+
+  gestionApi.post('/entrar', async (c) => {
+    await limitar(c, c.env.LIMITE_ACCESO, 'gestion');
+    const { contrasena } = await leer(c, entrarGestionSchema);
+    const kv = c.env.NOVEDADES;
+    const fallos = Number((kv && (await kv.get(CLAVE_FALLOS))) ?? 0);
+    if (fallos >= gestion.TOPE_FALLOS_GESTION) throw new ErrorDominio('limite', 'Demasiados intentos. Esperá 15 minutos.');
+    let token: string;
+    try {
+      token = await gestion.entrar(configGestion(c), c.var.reloj, contrasena);
+    } catch (e) {
+      if (kv && e instanceof ErrorDominio && e.codigo === 'no_autorizado') await kv.put(CLAVE_FALLOS, String(fallos + 1), { expirationTtl: 900 });
+      throw e;
+    }
+    setCookie(c, COOKIE_GESTION, token, {
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Strict',
+      maxAge: gestion.HORAS_SESION_GESTION * 3600,
+    });
+    return c.json({ ok: true });
+  });
+
+  gestionApi.use('*', async (c, next) => {
+    if (c.req.path.endsWith('/gestion/entrar')) return next();
+    if (!(await gestion.sesionValida(configGestion(c), c.var.reloj, getCookie(c, COOKIE_GESTION))))
+      throw new ErrorDominio('no_autorizado', 'Entrá con la contraseña del admin');
+    return next();
+  });
+
+  gestionApi.get('/sesion', (c) => c.json({ ok: true }));
+  gestionApi.post('/salir', (c) => {
+    deleteCookie(c, COOKIE_GESTION, { path: '/', secure: true });
+    return c.json({ ok: true });
+  });
+  gestionApi.get('/comercios', async (c) => c.json(await gestion.listar(c.var.db, c.var.reloj)));
+  gestionApi.get('/comercios/:id', async (c) =>
+    c.json(await gestion.detalle(c.var.db, c.var.reloj, idParam(c, 'id'), c.env.URL_PUBLICA)),
+  );
+  gestionApi.post('/comercios/:id/link', async (c) =>
+    c.json({ link: await gestion.linkDeEntrada(c.var.db, c.var.reloj, idParam(c, 'id'), c.env.URL_PUBLICA) }, 201),
+  );
+  gestionApi.post('/comercios/:id/estado', async (c) => {
+    const { activo } = await leer(c, estadoComercioSchema);
+    await gestion.cambiarActivo(c.var.db, c.var.reloj, idParam(c, 'id'), activo);
+    return c.json({ ok: true });
+  });
+
+  api.route('/gestion', gestionApi);
   api.all('*', (c) => c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404));
   app.route('/api', api);
 

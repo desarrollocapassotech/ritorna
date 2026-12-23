@@ -13,9 +13,9 @@ Todo se configura en `api/wrangler.jsonc`: el nivel de arriba es el local y `env
 
 - `ritorna.com.ar` (`URL_SITIO`): solo la página de presentación. Cualquier otra ruta redirige (301) al mismo camino en la app.
 - `app.ritorna.com.ar` (`URL_PUBLICA`): tarjetas de clientes (`/c/...`), panel (`/admin`), alta (`/alta`), entrada (`/entrar`) y la API. La raíz lleva al panel. Los QR y los links de acceso usan este dominio.
-- `admin.ritorna.com.ar`: reservado para el administrador de comercios (todavía no existe).
+- `admin.ritorna.com.ar` (`URL_ADMIN`): admin de comercios del dueño de Ritorna (`/gestion` y `/api/gestion`), con contraseña propia (`ADMIN_CLAVE_HASH`). Fuera de ese host, `/gestion` no existe. Lista los comercios con sus métricas y días de prueba, muestra el detalle, genera links de entrada de un solo uso y suspende o reactiva.
 
-Los dos dominios los atiende el mismo Worker (`routes` en `env.produccion`), que decide por el host. En local todo corre en `localhost:5173`.
+Los tres dominios los atiende el mismo Worker (`routes` en `env.produccion`), que decide por el host. En local todo corre en `localhost:5173` (el admin, en `/gestion`).
 
 ## Neon (ya creado)
 
@@ -65,11 +65,11 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 
 ## Cloudflare: publicar
 
-Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://app.ritorna.com.ar/api/salud` y `https://ritorna.com.ar/` respondan. La primera vez wrangler crea el namespace de KV `NOVEDADES` y los dos dominios con sus registros DNS y certificados.
+Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://app.ritorna.com.ar/api/salud` y `https://ritorna.com.ar/` respondan. La primera vez wrangler crea el namespace de KV `NOVEDADES` y los tres dominios (`ritorna.com.ar`, `app.` y `admin.`) con sus registros DNS y certificados.
 
 Antes de la primera vez:
 
-1. `ritorna.com.ar` tiene que ser una zona activa en la cuenta de Cloudflare, sin registros CNAME en `ritorna.com.ar` ni en `app.ritorna.com.ar` (los crea el deploy).
+1. `ritorna.com.ar` tiene que ser una zona activa en la cuenta de Cloudflare, sin registros en `ritorna.com.ar`, `app.ritorna.com.ar` ni `admin.ritorna.com.ar` (los crea el deploy).
 2. En Cloudflare, crear un token de API con la plantilla "Edit Cloudflare Workers", elegir la cuenta y la zona `ritorna.com.ar`, y sumarle el permiso Zone · DNS · Edit.
 3. En GitHub, repo `ritorna` → Settings → Secrets and variables → Actions, cargar:
    - `CLOUDFLARE_API_TOKEN`: el token.
@@ -78,7 +78,8 @@ Antes de la primera vez:
    - `SECRETO_PANEL`: un texto largo al azar, por ejemplo la salida de `openssl rand -base64 32`.
 4. Para que los comercios se den de alta solos: en Cloudflare → Turnstile, crear un widget para `app.ritorna.com.ar` (sin `localhost`). Su sitekey va en `env.produccion.vars.TURNSTILE_SITEKEY` de `api/wrangler.jsonc` y su secreto en el secreto de GitHub `TURNSTILE_SECRETO`. Sin el secreto, `/alta` responde que no está disponible.
 5. Avisos push del panel: correr `pnpm --filter @ritorna/api vapid` y cargar las dos líneas como secretos de GitHub `VAPID_PUBLICA` y `VAPID_PRIVADA`. Sin ellas el panel funciona igual, pero no manda avisos. No cambiarlas después: los dispositivos ya suscritos tendrían que volver a activar los avisos.
-6. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
+6. Admin de comercios (`admin.ritorna.com.ar`, en desarrollo `/gestion`): correr `pnpm --filter @ritorna/api clave-admin`, escribir la contraseña (mínimo 12 caracteres) y cargar el resultado como secreto de GitHub `ADMIN_CLAVE_HASH`. Para desarrollo va en `api/.dev.vars` entre comillas simples. Sin él, el admin responde que no está configurado. Cambiar la contraseña cierra las sesiones abiertas del admin.
+7. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
 
 También se puede publicar desde una máquina con `wrangler login`, `wrangler secret put DATABASE_URL --env produccion`, `wrangler secret put SECRETO_PANEL --env produccion` y `pnpm --filter @ritorna/api deploy:produccion`.
 

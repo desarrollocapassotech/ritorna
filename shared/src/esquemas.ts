@@ -68,6 +68,10 @@ export type AltaPublica = z.output<typeof altaPublicaSchema>;
 /** Entrar al panel desde cualquier equipo. */
 export const entrarSchema = z.object({ telefono: telefonoSchema, contrasena: z.string().check(z.minLength(1), z.maxLength(100)) });
 
+/** Admin de comercios. */
+export const entrarGestionSchema = z.object({ contrasena: z.string().check(z.minLength(1), z.maxLength(200)) });
+export const estadoComercioSchema = z.object({ activo: z.boolean() });
+
 /** Cargar o cambiar el acceso desde Ajustes. Si ya había contraseña, hace falta la actual. */
 export const accesoSchema = z.object({
   telefono: telefonoSchema,

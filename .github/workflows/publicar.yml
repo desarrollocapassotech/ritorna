@@ -51,13 +51,14 @@ jobs:
           TURNSTILE_SECRETO: ${{ secrets.TURNSTILE_SECRETO }}
           VAPID_PUBLICA: ${{ secrets.VAPID_PUBLICA }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          ADMIN_CLAVE_HASH: ${{ secrets.ADMIN_CLAVE_HASH }}
         run: |
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL SECRETO_PANEL; do
             if [ -z "${!v}" ]; then echo "Falta el secreto $v en GitHub"; exit 1; fi
           done
           umask 077
           archivo="$RUNNER_TEMP/secretos.json"
-          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL, ...(process.env.TURNSTILE_SECRETO ? { TURNSTILE_SECRETO: process.env.TURNSTILE_SECRETO } : {}), ...(process.env.VAPID_PRIVADA ? { VAPID_PUBLICA: process.env.VAPID_PUBLICA, VAPID_PRIVADA: process.env.VAPID_PRIVADA } : {}) }))' "$archivo"
+          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL, ...(process.env.TURNSTILE_SECRETO ? { TURNSTILE_SECRETO: process.env.TURNSTILE_SECRETO } : {}), ...(process.env.VAPID_PRIVADA ? { VAPID_PUBLICA: process.env.VAPID_PUBLICA, VAPID_PRIVADA: process.env.VAPID_PRIVADA } : {}), ...(process.env.ADMIN_CLAVE_HASH ? { ADMIN_CLAVE_HASH: process.env.ADMIN_CLAVE_HASH } : {}) }))' "$archivo"
           pnpm exec wrangler deploy --env produccion --secrets-file "$archivo"
           rm -f "$archivo"
 

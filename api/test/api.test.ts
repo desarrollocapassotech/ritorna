@@ -1,3 +1,4 @@
+import { hashContrasena } from '../src/seguridad/contrasena.ts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../src/datos/db.ts';
@@ -427,6 +428,90 @@ describe('API de Ritorna', () => {
     expect(raiz.headers.get('Location')).toBe('/admin');
     expect((await ir('https://app.sitio.test/api/salud')).status).toBe(200);
     expect((await ir('https://app.sitio.test/c/barber-bros')).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+  });
+
+  it('admin de comercios: contraseña propia, lista con métricas, link de entrada y suspender', async () => {
+    const claveHash = await hashContrasena('dueño-de-ritorna-2026');
+    const admin = clienteHttp(db, reloj, { ADMIN_CLAVE_HASH: claveHash });
+    const a = await alta(db, reloj, 'pelu');
+    const cookiePanel = await entrar(a.link);
+
+    // Sin sesión de gestión, nada
+    expect((await admin('GET', '/api/gestion/comercios')).status).toBe(401);
+    // Sin hash configurado, no hay admin
+    expect((await http('POST', '/api/gestion/entrar', { cuerpo: { contrasena: 'x' } })).status).toBe(409);
+    expect((await admin('POST', '/api/gestion/entrar', { cuerpo: { contrasena: 'otra' } })).status).toBe(401);
+    const login = await admin('POST', '/api/gestion/entrar', { cuerpo: { contrasena: 'dueño-de-ritorna-2026' } });
+    expect(login.status).toBe(200);
+    expect(login.setCookie).toContain('HttpOnly');
+    const cookie = cookieDe(login.setCookie);
+    // La cookie del panel de un comercio no sirve en gestión, y la de gestión no sirve con otro hash
+    expect((await admin('GET', '/api/gestion/comercios', { cookie: cookiePanel })).status).toBe(401);
+    const otroHash = clienteHttp(db, reloj, { ADMIN_CLAVE_HASH: await hashContrasena('otra-clave-larga') });
+    expect((await otroHash('GET', '/api/gestion/comercios', { cookie })).status).toBe(401);
+
+    const lista = await admin('GET', '/api/gestion/comercios', { cookie });
+    expect(lista.status).toBe(200);
+    expect(lista.json).toHaveLength(1);
+    expect(lista.json[0]).toMatchObject({ slug: 'pelu', activo: true, clientes: 0, visitas30: 0, canjes: 0 });
+    expect(lista.json[0].ultimoUso).not.toBeNull();
+    const id: string = lista.json[0].id;
+
+    const det = await admin('GET', `/api/gestion/comercios/${id}`, { cookie });
+    expect(det.json.urlTarjeta).toMatch(/\/c\/pelu$/);
+    expect(det.json.sesiones).toHaveLength(1);
+    expect((await admin('GET', '/api/gestion/comercios/00000000-0000-0000-0000-000000000000', { cookie })).status).toBe(404);
+
+    // Link de entrada para un comercio que no puede entrar
+    const link = await admin('POST', `/api/gestion/comercios/${id}/link`, { cookie });
+    expect(link.status).toBe(201);
+    const cookieNueva = await entrar(link.json.link);
+    expect((await http('GET', '/api/panel/sesion', { cookie: cookieNueva })).status).toBe(200);
+
+    // Suspender: cierra sus sesiones y no se le puede mandar link
+    expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { activo: false } })).status).toBe(200);
+    expect((await http('GET', '/api/panel/sesion', { cookie: cookieNueva })).status).toBe(401);
+    expect((await admin('POST', `/api/gestion/comercios/${id}/link`, { cookie })).status).toBe(409);
+    expect((await http('GET', '/api/publico/comercios/pelu')).status).toBe(404);
+    // Reactivar
+    expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { activo: true } })).status).toBe(200);
+    expect((await http('GET', '/api/publico/comercios/pelu')).status).toBe(200);
+
+    // Vence a las 12 horas
+    reloj.avanzarHoras(13);
+    expect((await admin('GET', '/api/gestion/comercios', { cookie })).status).toBe(401);
+  });
+
+  it('admin de comercios: solo vive en su dominio', async () => {
+    const app = crearApp({ crearDb: () => db, reloj });
+    const env = {
+      DATABASE_URL: 'x',
+      ENTORNO: 'produccion' as const,
+      URL_PUBLICA: 'https://app.sitio.test',
+      URL_SITIO: 'https://sitio.test',
+      URL_ADMIN: 'https://admin.sitio.test',
+      SECRETO_PANEL: 's',
+      ADMIN_CLAVE_HASH: await hashContrasena('dueño-de-ritorna-2026'),
+      ASSETS: { fetch: async () => new Response('<html>app</html>', { headers: { 'Content-Type': 'text/html' } }) },
+    };
+    const ir = (url: string, metodo = 'GET', origen?: string) =>
+      app.request(url, {
+        method: metodo,
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json', ...(origen ? { Origin: origen } : {}) },
+        body: metodo === 'POST' ? JSON.stringify({ contrasena: 'dueño-de-ritorna-2026' }) : undefined,
+      }, env);
+    // En el host del admin: la raíz lleva a /gestion, y la API de gestión acepta su propio origen
+    expect((await ir('https://admin.sitio.test/')).headers.get('Location')).toBe('/gestion');
+    expect((await ir('https://admin.sitio.test/gestion')).status).toBe(200);
+    expect((await ir('https://admin.sitio.test/api/gestion/entrar', 'POST', 'https://admin.sitio.test')).status).toBe(200);
+    expect((await ir('https://admin.sitio.test/api/gestion/entrar', 'POST', 'https://app.sitio.test')).status).toBe(403);
+    // Lo demás no existe ahí
+    expect((await ir('https://admin.sitio.test/admin')).status).toBe(404);
+    expect((await ir('https://admin.sitio.test/api/salud')).status).toBe(404);
+    // En la app y en el sitio, la gestión no existe
+    expect((await ir('https://app.sitio.test/gestion')).status).toBe(404);
+    expect((await ir('https://app.sitio.test/api/gestion/entrar', 'POST', 'https://app.sitio.test')).status).toBe(404);
   });
 
   it('push: el comercio recibe un aviso por cada pedido, solo en sus dispositivos con sesión abierta', async () => {

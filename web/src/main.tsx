@@ -18,6 +18,11 @@ const Escribir = lazy(() => panel().then((m) => ({ default: m.Escribir })));
 const Configuracion = lazy(() => panel().then((m) => ({ default: m.Configuracion })));
 const Qr = lazy(() => panel().then((m) => ({ default: m.Qr })));
 
+const gestion = () => import('./paginas/gestion/index.ts');
+const LayoutGestion = lazy(() => gestion().then((m) => ({ default: m.LayoutGestion })));
+const ListaComercios = lazy(() => gestion().then((m) => ({ default: m.ListaComercios })));
+const DetalleComercio = lazy(() => gestion().then((m) => ({ default: m.DetalleComercio })));
+
 const conCarga = (n: ReactNode) => <Suspense fallback={<Cargando />}>{n}</Suspense>;
 
 const router = createBrowserRouter([
@@ -34,6 +39,14 @@ const router = createBrowserRouter([
       { path: 'escribir', element: conCarga(<Escribir />) },
       { path: 'configuracion', element: conCarga(<Configuracion />) },
       { path: 'qr', element: conCarga(<Qr />) },
+    ],
+  },
+  {
+    path: '/gestion',
+    element: conCarga(<LayoutGestion />),
+    children: [
+      { index: true, element: conCarga(<ListaComercios />) },
+      { path: ':id', element: conCarga(<DetalleComercio />) },
     ],
   },
   { path: '*', element: <NoEncontrada /> },

@@ -14,6 +14,7 @@
     "cerrar-sesiones": "node ./scripts/cerrar-sesiones.ts",
     "seed": "node ./scripts/seed.ts",
     "vapid": "node ./scripts/vapid.ts",
+    "clave-admin": "node ./scripts/clave-admin.ts",
     "medir": "vitest run --config vitest.medir.config.ts",
     "deploy:produccion": "pnpm --filter @ritorna/web build --mode produccion && wrangler deploy --env produccion"
   },

@@ -19,6 +19,10 @@ export interface Bindings {
   URL_PUBLICA: string;
   /** Origen de la página de presentación. Si está y es otro host, ahí solo se sirve la home. */
   URL_SITIO?: string;
+  /** Origen del admin de comercios. Si está y es otro host, el admin solo se sirve ahí. */
+  URL_ADMIN?: string;
+  /** Hash PBKDF2 de la contraseña del admin de comercios (pnpm --filter @ritorna/api clave-admin). Sin él no hay admin. */
+  ADMIN_CLAVE_HASH?: string;
   ENTORNO: 'desarrollo' | 'produccion';
   /** Secreto para firmar los tickets de novedades del panel. Sin él, el panel consulta la base. */
   SECRETO_PANEL?: string;

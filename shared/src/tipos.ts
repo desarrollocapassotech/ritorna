@@ -147,3 +147,37 @@ export interface ErrorApi {
   error: string;
   mensaje: string;
 }
+
+/** Admin de comercios (dominio URL_ADMIN): una fila por comercio. */
+export interface ComercioGestion {
+  id: string;
+  slug: string;
+  nombre: string;
+  rubro: string;
+  /** WhatsApp con el que entra (549...), o null si no cargó acceso. */
+  telefono: string | null;
+  activo: boolean;
+  creadoEn: string;
+  clientes: number;
+  /** Visitas aprobadas en los últimos 30 días. */
+  visitas30: number;
+  canjes: number;
+  /** Último uso del panel por cualquiera de sus dispositivos. */
+  ultimoUso: string | null;
+}
+
+export interface ClienteGestion {
+  nombre: string;
+  finalTelefono: string;
+  visitas: number;
+  ultimaVisita: string | null;
+  creadoEn: string;
+}
+
+export interface DetalleGestion {
+  comercio: ComercioGestion;
+  programa: { metaSellos: number; premio: string; premiosParciales: PremioParcial[]; diasParaRecordar: number };
+  urlTarjeta: string;
+  sesiones: SesionDispositivo[];
+  clientes: ClienteGestion[];
+}

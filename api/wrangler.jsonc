@@ -42,13 +42,16 @@
       "workers_dev": false,
       "routes": [
         { "pattern": "ritorna.com.ar", "custom_domain": true },
-        { "pattern": "app.ritorna.com.ar", "custom_domain": true }
+        { "pattern": "app.ritorna.com.ar", "custom_domain": true },
+        { "pattern": "admin.ritorna.com.ar", "custom_domain": true }
       ],
       "vars": {
         "ENTORNO": "produccion",
         // La app (tarjetas, panel, alta). La presentación queda en URL_SITIO.
         "URL_PUBLICA": "https://app.ritorna.com.ar",
         "URL_SITIO": "https://ritorna.com.ar",
+        // Admin de comercios (solo el dueño de Ritorna). En desarrollo está en /gestion.
+        "URL_ADMIN": "https://admin.ritorna.com.ar",
         "WHATSAPP_CONTACTO": "5493435332132",
         // Sitekey del widget de Turnstile de producción (pública). Su secreto va en TURNSTILE_SECRETO.
         "TURNSTILE_SITEKEY": "0x4AAAAAAG-fmo_CF2a4vqA4"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import type { SesionPanel } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
 import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
@@ -66,7 +66,12 @@ export function LayoutPanel() {
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-100 text-stone-500">
           <Icono nombre="candado" className="h-8 w-8" />
         </span>
-        <h1 className="text-xl font-semibold tracking-tight">Pedí un nuevo link de acceso</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Entrá a tu panel</h1>
+        <p className="text-sm text-stone-500">Con tu WhatsApp y tu contraseña.</p>
+        <Link to="/entrar" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-tinta px-6 font-semibold text-white">
+          Entrar
+          <Icono nombre="flecha" className="h-5 w-5" />
+        </Link>
         <LogoRitorna className="h-6 opacity-60" />
       </main>
     );

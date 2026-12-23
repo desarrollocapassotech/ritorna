@@ -7,3 +7,5 @@ TURNSTILE_SECRETO=1x0000000000000000000000000000000AA
 # Avisos push del panel: generar con `pnpm --filter @ritorna/api vapid`. Sin ellas no se envían avisos.
 VAPID_PUBLICA=
 VAPID_PRIVADA=
+# Admin de comercios en /gestion: pnpm --filter @ritorna/api clave-admin (pegar entre comillas simples).
+# ADMIN_CLAVE_HASH='pbkdf2-sha256$...'
