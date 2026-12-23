@@ -401,6 +401,31 @@ describe('API de Ritorna', () => {
     expect((await db.execute(sql`select count(*)::int as n from comercio`)) as unknown as { rows: { n: number }[] }).toMatchObject({ rows: [{ n: 0 }] });
   });
 
+  it('los videos se sirven por rangos para poder saltar a otro punto', async () => {
+    const bytes = new Uint8Array(100).map((_, i) => i);
+    const app = crearApp({ crearDb: () => db, reloj });
+    const env = {
+      DATABASE_URL: 'x',
+      ENTORNO: 'produccion' as const,
+      URL_PUBLICA,
+      ASSETS: { fetch: async () => new Response(bytes, { headers: { 'Content-Type': 'video/mp4' } }) },
+    };
+    const ir = (rango?: string) => app.request(`${URL_PUBLICA}/reel.mp4`, { headers: rango ? { Range: rango } : {} }, env);
+
+    const entero = await ir();
+    expect(entero.status).toBe(200);
+    expect(entero.headers.get('Accept-Ranges')).toBe('bytes');
+
+    const parte = await ir('bytes=10-19');
+    expect(parte.status).toBe(206);
+    expect(parte.headers.get('Content-Range')).toBe('bytes 10-19/100');
+    expect([...new Uint8Array(await parte.arrayBuffer())]).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+
+    expect((await ir('bytes=90-')).headers.get('Content-Range')).toBe('bytes 90-99/100');
+    expect((await ir('bytes=-5')).headers.get('Content-Range')).toBe('bytes 95-99/100');
+    expect((await ir('bytes=200-')).status).toBe(416);
+  });
+
   it('dominios: la presentación en el sitio y todo lo demás en la app', async () => {
     const assets = { fetch: async () => new Response('<html>home</html>', { headers: { 'Content-Type': 'text/html' } }) };
     const app = crearApp({ crearDb: () => db, reloj });

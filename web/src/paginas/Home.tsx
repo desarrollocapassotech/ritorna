@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Navigate } from 'react-router';
 import { DIAS_PRUEBA, MARCA } from '@ritorna/shared/web';
-import { Icono, type NombreIcono } from '../componentes/iconos.tsx';
+import { Icono } from '../componentes/iconos.tsx';
 import { LogoRitorna } from '../componentes/ui.tsx';
 import { enDominioApp, urlApp } from '../utiles/dominios.ts';
 import { RUBROS } from '../utiles/rubros.ts';
@@ -9,7 +9,6 @@ import { RUBROS } from '../utiles/rubros.ts';
 // Presentación: poco texto, muy visual y pensada primero para el celular.
 // Animaciones solo con CSS (index.css); con "reducir movimiento" quedan quietas.
 
-const META = 8;
 const reducirMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Home() {
@@ -21,7 +20,6 @@ export function Home() {
   return (
     <div className="sin-movimiento-reducido overflow-x-clip bg-crema text-cafe">
       <Encabezado />
-      <Portada />
       <Reel />
       <Rubros />
       <Funciones />
@@ -62,42 +60,6 @@ function Encabezado() {
   );
 }
 
-/* ---------------- Portada ---------------- */
-
-function Portada() {
-  const palabras = MARCA.slogan.split(' ');
-  return (
-    <section className="relative isolate px-5 pt-24 pb-16 sm:pt-32 lg:pb-24">
-      <Manchas />
-      <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
-        <div className="text-center lg:text-left">
-          <h1 className="text-[2.75rem] leading-[1.05] font-extrabold tracking-tight sm:text-7xl">
-            {palabras.map((p, i) => (
-              <span key={i} className="inline-block animate-[subir_0.8s_cubic-bezier(0.2,0.8,0.2,1)_both]" style={{ animationDelay: `${i * 0.12}s` }}>
-                {i === palabras.length - 1 ? <span className="text-ladrillo">{p}</span> : p}
-                {i < palabras.length - 1 && '\u00a0'}
-              </span>
-            ))}
-          </h1>
-          <p className="mx-auto mt-5 max-w-md animate-[subir_0.8s_0.5s_both] text-lg text-cafe/70 sm:text-xl lg:mx-0">
-            La tarjeta de sellos, ahora en el celular. <span className="whitespace-nowrap">Sin apps. Sin papel.</span>
-          </p>
-          <div className="mt-8 flex animate-[subir_0.8s_0.65s_both] flex-col items-center gap-3 lg:items-start">
-            <BotonPrincipal />
-            <p className="flex items-center gap-1.5 text-sm text-cafe/60">
-              <Icono nombre="check" className="h-4 w-4 text-ladrillo" />
-              {DIAS_PRUEBA} días gratis · listo en 2 minutos
-            </p>
-          </div>
-        </div>
-        <div className="animate-[subir_1s_0.3s_both]">
-          <Telefono />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Manchas() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
@@ -126,94 +88,6 @@ function BotonPrincipal({ claro = false }: { claro?: boolean }) {
   );
 }
 
-/** Celular con una tarjeta de ejemplo que se va llenando de sellos, en bucle. */
-function Telefono() {
-  const [sellos, setSellos] = useState(() => (reducirMovimiento() ? META : 0));
-  useEffect(() => {
-    if (reducirMovimiento()) return;
-    let n = 0;
-    const id = window.setInterval(() => {
-      n = n >= META + 3 ? 0 : n + 1; // tres pasos de pausa con el premio a la vista
-      setSellos(Math.min(n, META));
-    }, 700);
-    return () => window.clearInterval(id);
-  }, []);
-  const completa = sellos >= META;
-
-  return (
-    <div className="relative mx-auto w-[17.5rem] sm:w-[19rem]">
-      {/* Avisos que flotan alrededor */}
-      <Burbuja className="-top-4 -left-10 sm:-left-16" retraso="0s" icono="sello" texto="+1 sello" />
-      <Burbuja className="top-24 -right-10 sm:-right-14" retraso="1.5s" icono="whatsapp" texto="¡Te extrañamos!" />
-
-      <div className="animate-[flotar_6s_ease-in-out_infinite] rounded-[2.75rem] bg-cafe p-2.5 shadow-2xl shadow-cafe/40">
-        <div className="relative overflow-hidden rounded-[2.2rem] bg-stone-50">
-          <div className="absolute top-2 left-1/2 h-5 w-24 -translate-x-1/2 rounded-full bg-cafe" />
-          <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-5 pt-12 pb-6 text-white">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 text-lg font-black">DJ</span>
-              <div>
-                <p className="text-xs text-white/75">Barbería</p>
-                <p className="font-bold">Don Juan</p>
-              </div>
-            </div>
-            <p className="mt-5 text-sm text-white/80">Hola, Ana</p>
-            <p className="text-2xl font-extrabold tabular-nums">
-              {sellos} <span className="text-base font-semibold text-white/70">de {META} sellos</span>
-            </p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/25">
-              <div className="h-full rounded-full bg-white transition-all duration-500" style={{ width: `${(sellos / META) * 100}%` }} />
-            </div>
-          </div>
-          <div className="px-5 py-5">
-            <div className="grid grid-cols-4 gap-2.5">
-              {Array.from({ length: META }, (_, i) => (
-                <div key={i} className="flex aspect-square items-center justify-center rounded-full border-2 border-dashed border-stone-300">
-                  {i < sellos ? (
-                    <span className="flex h-full w-full animate-[sellar_0.45s_cubic-bezier(0.2,0.8,0.2,1)_both] items-center justify-center rounded-full bg-ladrillo text-white shadow-md shadow-ladrillo/30">
-                      <Icono nombre={i === META - 1 ? 'premio' : 'sello'} className="h-5 w-5" />
-                    </span>
-                  ) : i === META - 1 ? (
-                    <Icono nombre="premio" className="h-5 w-5 text-stone-300" />
-                  ) : null}
-                </div>
-              ))}
-            </div>
-            <div
-              className={`mt-5 flex items-center gap-3 rounded-2xl p-3 transition-all duration-500 ${
-                completa ? 'scale-100 bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : 'scale-95 bg-stone-100 text-stone-500'
-              }`}
-            >
-              <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${completa ? 'animate-[sacudir_1.6s_ease-in-out_infinite] bg-white/25' : 'bg-white'}`}>
-                <Icono nombre="premio" className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold">{completa ? '¡Corte gratis!' : 'Corte gratis'}</p>
-                <p className="text-xs opacity-80">{completa ? 'Mostralo en el local' : `Te faltan ${META - sellos}`}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Burbuja({ className, retraso, icono, texto }: { className: string; retraso: string; icono: NombreIcono; texto: string }) {
-  return (
-    <div
-      aria-hidden
-      className={`absolute z-10 flex animate-[flotar_4s_ease-in-out_infinite] items-center gap-2 rounded-2xl bg-white px-3 py-2 text-sm font-semibold shadow-xl shadow-black/10 ring-1 ring-black/5 ${className}`}
-      style={{ animationDelay: retraso }}
-    >
-      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ladrillo/15 text-ladrillo-oscuro">
-        <Icono nombre={icono} className="h-4 w-4" />
-      </span>
-      {texto}
-    </div>
-  );
-}
-
 /* ---------------- Video (reel con capítulos) ---------------- */
 
 const capitulos = [
@@ -226,7 +100,6 @@ const FIN_CAPITULOS = 25.5;
 
 function Reel() {
   const video = useRef<HTMLVideoElement>(null);
-  const caja = useAparecer<HTMLDivElement>();
   const [t, setT] = useState(0);
   const [andando, setAndando] = useState(false);
   const [mudo, setMudo] = useState(true);
@@ -269,13 +142,11 @@ function Reel() {
   useCentrarActivo(chips, dentro);
 
   return (
-    <section className="px-5 py-16 sm:py-24">
-      <div ref={caja} className="aparecer mx-auto grid max-w-5xl items-center gap-10 lg:grid-cols-[1fr_auto] lg:gap-20">
-        <div className="text-center lg:order-none lg:text-left">
-          <h2 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
-            Así funciona, <span className="text-ladrillo">en 30 segundos.</span>
-          </h2>
-          <ol className="mt-8 hidden space-y-2 lg:block">
+    <section className="relative isolate px-5 pt-20 pb-12 sm:pt-24 lg:pb-20">
+      <Manchas />
+      <div className="mx-auto grid max-w-5xl animate-[subir_0.8s_cubic-bezier(0.2,0.8,0.2,1)_both] items-center gap-6 lg:grid-cols-[1fr_auto] lg:gap-20">
+        <div className="hidden lg:block">
+          <ol className="space-y-2">
             {capitulos.map((c, i) => {
               const on = i === dentro;
               const fin = capitulos[i + 1]?.t ?? FIN_CAPITULOS;
@@ -302,11 +173,15 @@ function Reel() {
               );
             })}
           </ol>
+          <div className="mt-10 flex flex-col items-start gap-3">
+            <BotonPrincipal />
+            <PruebaGratis />
+          </div>
         </div>
 
-        <div className="relative mx-auto">
-          <div className="relative w-[16.5rem] rounded-[2.6rem] bg-cafe p-2 shadow-2xl shadow-cafe/40 sm:w-[18.5rem]">
-            <div className="relative aspect-[9/16] overflow-hidden rounded-[2.1rem] bg-cafe">
+        <div className="relative mx-auto lg:order-last">
+          <div className="relative h-[min(68svh,40rem)] rounded-[2.6rem] bg-cafe p-2 shadow-2xl shadow-cafe/40">
+            <div className="relative aspect-[9/16] h-full overflow-hidden rounded-[2.1rem] bg-cafe">
               <video
                 ref={video}
                 src="/ritorna-reel.mp4#t=0.1"
@@ -356,8 +231,21 @@ function Reel() {
             </button>
           ))}
         </div>
+        <div className="flex flex-col items-center gap-3 lg:hidden">
+          <BotonPrincipal />
+          <PruebaGratis />
+        </div>
       </div>
     </section>
+  );
+}
+
+function PruebaGratis() {
+  return (
+    <p className="flex items-center gap-1.5 text-sm text-cafe/60">
+      <Icono nombre="check" className="h-4 w-4 text-ladrillo" />
+      {DIAS_PRUEBA} días gratis · listo en 2 minutos
+    </p>
   );
 }
 

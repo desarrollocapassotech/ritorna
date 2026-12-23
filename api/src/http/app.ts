@@ -1,3 +1,4 @@
+import { conRango } from './rangos.ts';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
@@ -488,7 +489,7 @@ export function crearApp(dep: Dependencias = {}) {
   app.route('/api', api);
 
   // Lo que no es de la API ni de las páginas de arriba (la home, robots.txt): archivos estáticos.
-  app.get('*', async (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.notFound()));
+  app.get('*', async (c) => (c.env.ASSETS ? conRango(c.req.raw, await c.env.ASSETS.fetch(c.req.raw)) : c.notFound()));
   return app;
 }
 
