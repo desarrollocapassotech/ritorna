@@ -1,58 +1,57 @@
-import { z } from 'zod';
+// Validaciones con zod/mini: misma semántica que Zod, ~30 veces más liviano en el Worker.
+import * as z from 'zod/mini';
 import { normalizarTelefono } from './telefono.ts';
 
 export const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 
-const texto = (max: number) => z.string().trim().min(1).max(max);
+const texto = (max: number) => z.string().check(z.trim(), z.minLength(1), z.maxLength(max));
+const entero = (min: number, max: number) => z.number().check(z.int(), z.gte(min), z.lte(max));
 
-export const telefonoSchema = z
-  .string()
-  .max(40)
-  .transform((v, ctx) => {
+export const telefonoSchema = z.pipe(
+  z.string().check(z.maxLength(40)),
+  z.transform((v: string, ctx) => {
     const n = normalizarTelefono(v);
     if (!n) {
-      ctx.addIssue({ code: 'custom', message: 'Celular inválido' });
+      ctx.issues.push({ code: 'custom', message: 'Celular inválido', input: v });
       return z.NEVER;
     }
     return n;
-  });
+  }),
+);
 
-export const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color inválido');
+export const colorSchema = z.string().check(z.regex(/^#[0-9a-fA-F]{6}$/, 'Color inválido'));
 export const urlHttpsSchema = z
   .string()
-  .trim()
-  .max(500)
-  .url()
-  .refine((u) => u.startsWith('https://'), 'Tiene que empezar con https://');
+  .check(z.trim(), z.maxLength(500), z.regex(/^https:\/\/[^\s]+$/, 'El logo tiene que ser un link que empiece con https://'));
 
 export const registroSchema = z.object({
   nombre: texto(80),
   telefono: telefonoSchema,
-  aceptaMensajes: z.boolean().default(false),
+  aceptaMensajes: z._default(z.boolean(), false),
 });
-export type RegistroEntrada = z.infer<typeof registroSchema>;
+export type RegistroEntrada = z.output<typeof registroSchema>;
 
 export const recuperacionSchema = z.object({ telefono: telefonoSchema });
 
 export const mensajesSchema = z.object({ acepta: z.boolean() });
 
-export const canjeLinkSchema = z.object({ token: z.string().min(20).max(100) });
+export const canjeLinkSchema = z.object({ token: z.string().check(z.minLength(20), z.maxLength(100)) });
 
 export const comercioDatosSchema = z.object({
   nombre: texto(80),
   rubro: texto(60),
   colorPrimario: colorSchema,
-  logoUrl: urlHttpsSchema.nullable(),
+  logoUrl: z.nullable(urlHttpsSchema),
 });
-export type ComercioDatos = z.infer<typeof comercioDatosSchema>;
+export type ComercioDatos = z.output<typeof comercioDatosSchema>;
 
 export const programaSchema = z.object({
-  metaSellos: z.number().int().min(1).max(50),
+  metaSellos: entero(1, 50),
   premio: texto(120),
-  diasParaRecordar: z.number().int().min(1).max(365),
+  diasParaRecordar: entero(1, 365),
   mensajeRecordatorio: texto(500),
 });
-export type ProgramaDatos = z.infer<typeof programaSchema>;
+export type ProgramaDatos = z.output<typeof programaSchema>;
 
 export const configuracionSchema = z.object({
   comercio: comercioDatosSchema,
@@ -60,12 +59,36 @@ export const configuracionSchema = z.object({
 });
 
 export const altaComercioSchema = z.object({
-  slug: z.string().regex(SLUG_REGEX, 'Slug: minúsculas, números y guiones'),
+  slug: z.string().check(z.regex(SLUG_REGEX, 'Slug: minúsculas, números y guiones')),
   comercio: comercioDatosSchema,
   programa: programaSchema,
 });
-export type AltaComercio = z.infer<typeof altaComercioSchema>;
+export type AltaComercio = z.output<typeof altaComercioSchema>;
 
-export const busquedaSchema = z.object({ q: z.string().trim().max(80).optional() });
+export const uuidSchema = z.string().check(z.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));
 
-export const uuidSchema = z.string().uuid();
+const NOMBRES_CAMPOS: Record<string, string> = {
+  nombre: 'el nombre',
+  telefono: 'el celular',
+  rubro: 'el rubro',
+  colorPrimario: 'el color',
+  logoUrl: 'el logo',
+  metaSellos: 'los sellos para el premio',
+  premio: 'el premio',
+  diasParaRecordar: 'los días para recordar',
+  mensajeRecordatorio: 'el mensaje de recordatorio',
+  slug: 'el slug',
+};
+
+export type Validacion<T> = { ok: true; datos: T } | { ok: false; mensaje: string };
+
+/** Valida y devuelve un mensaje en castellano para mostrar. */
+export function validar<T>(schema: z.ZodMiniType<T>, valor: unknown): Validacion<T> {
+  const r = z.safeParse(schema, valor);
+  if (r.success) return { ok: true, datos: r.data };
+  const issue = r.error.issues[0];
+  if (issue?.code === 'custom' || (issue?.code === 'invalid_format' && issue.message && !issue.message.startsWith('Invalid')))
+    return { ok: false, mensaje: issue.message };
+  const campo = [...(issue?.path ?? [])].reverse().find((p) => typeof p === 'string') as string | undefined;
+  return { ok: false, mensaje: campo ? `Revisá ${NOMBRES_CAMPOS[campo] ?? campo}` : 'Datos inválidos' };
+}

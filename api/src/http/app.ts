@@ -1,6 +1,5 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { ZodError, type ZodType } from 'zod';
 import {
   canjeLinkSchema,
   configuracionSchema,
@@ -8,6 +7,7 @@ import {
   recuperacionSchema,
   registroSchema,
   uuidSchema,
+  validar,
   SLUG_REGEX,
   type SesionPanel,
 } from '@ritorna/shared';
@@ -42,8 +42,6 @@ export function crearApp(dep: Dependencias = {}) {
 
   app.onError((e, c) => {
     if (e instanceof ErrorDominio) return c.json({ error: e.codigo, mensaje: e.message }, ESTADO_HTTP[e.codigo]);
-    if (e instanceof ZodError)
-      return c.json({ error: 'datos_invalidos', mensaje: e.issues[0]?.message ?? 'Datos inválidos' }, 400);
     // Nunca se registran teléfonos ni tokens: solo el tipo de error y la ruta.
     console.error('error', c.req.method, c.req.path.replace(/[0-9a-f-]{36}/g, ':id'), e instanceof Error ? e.name : typeof e);
     return c.json({ error: 'interno', mensaje: 'Algo salió mal. Probá de nuevo en un rato.' }, 500);
@@ -94,14 +92,16 @@ export function crearApp(dep: Dependencias = {}) {
     if (!success) throw new ErrorDominio('limite', 'Demasiados pedidos. Esperá un minuto y probá de nuevo.');
   };
 
-  const leer = async <T>(c: Context<Entorno>, schema: ZodType<T>): Promise<T> => {
+  const leer = async <T>(c: Context<Entorno>, schema: Parameters<typeof validar<T>>[0]): Promise<T> => {
     let cuerpo: unknown;
     try {
       cuerpo = await c.req.json();
     } catch {
       throw new ErrorDominio('datos_invalidos', 'Datos inválidos');
     }
-    return schema.parse(cuerpo);
+    const r = validar(schema, cuerpo);
+    if (!r.ok) throw new ErrorDominio('datos_invalidos', r.mensaje);
+    return r.datos;
   };
 
   const slugValido = (c: Context<Entorno>) => {
@@ -181,9 +181,9 @@ export function crearApp(dep: Dependencias = {}) {
 
   const comercioId = (c: Context<Entorno>) => c.var.sesion.comercioId;
   const idParam = (c: Context<Entorno>, nombre: string) => {
-    const r = uuidSchema.safeParse(c.req.param(nombre));
-    if (!r.success) throw new ErrorDominio('no_encontrado', 'No encontrado');
-    return r.data;
+    const r = validar(uuidSchema, c.req.param(nombre));
+    if (!r.ok) throw new ErrorDominio('no_encontrado', 'No encontrado');
+    return r.datos;
   };
 
   panel.get('/sesion', async (c) => {
@@ -195,6 +195,7 @@ export function crearApp(dep: Dependencias = {}) {
         colorPrimario: conf.comercio.colorPrimario,
         logoUrl: conf.comercio.logoUrl,
       },
+      programa: { metaSellos: conf.programa.metaSellos, premio: conf.programa.premio },
       urlPublica: c.env.URL_PUBLICA,
     };
     return c.json(r);

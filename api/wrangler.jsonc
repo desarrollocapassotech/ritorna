@@ -7,6 +7,7 @@
   "name": "ritorna-desarrollo",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-15",
+  "minify": true,
   "workers_dev": false,
   "preview_urls": false,
   "assets": {

@@ -1,4 +1,4 @@
-import { altaComercioSchema, type AltaComercio, type Configuracion } from '@ritorna/shared';
+import { altaComercioSchema, validar, type AltaComercio, type Configuracion } from '@ritorna/shared';
 import * as comercios from '../datos/comercios.ts';
 import { codigoPg, UNICO_REPETIDO, type Db } from '../datos/db.ts';
 import { generarLinkAcceso } from './acceso.ts';
@@ -22,7 +22,9 @@ export async function guardarConfiguracion(
 
 /** Alta de comercio con su programa. Devuelve el primer link de acceso. */
 export async function darDeAlta(db: Db, reloj: Reloj, alta: AltaComercio, urlPublica: string) {
-  const datos = altaComercioSchema.parse(alta);
+  const v = validar(altaComercioSchema, alta);
+  if (!v.ok) throw new ErrorDominio('datos_invalidos', v.mensaje);
+  const datos = v.datos;
   let id: string;
   try {
     id = await comercios.crearComercio(db, datos);

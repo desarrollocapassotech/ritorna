@@ -34,6 +34,7 @@ export type Tarjeta =
 
 export interface SesionPanel {
   comercio: { slug: string; nombre: string; colorPrimario: string; logoUrl: string | null };
+  programa: { metaSellos: number; premio: string };
   urlPublica: string;
 }
 

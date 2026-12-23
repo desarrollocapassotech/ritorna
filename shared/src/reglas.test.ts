@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizarTelefono } from './telefono.ts';
 import { armarMensaje, debeRecordar, progresoTarjeta, puedeCanjear, sellosDisponibles } from './reglas.ts';
 import { fechaLocal, restarDias, diasEntre } from './fechas.ts';
-import { registroSchema } from './esquemas.ts';
+import { registroSchema, validar, programaSchema } from './esquemas.ts';
 
 describe('normalizarTelefono', () => {
   it.each([
@@ -73,7 +73,15 @@ describe('recordatorios', () => {
 
 describe('registroSchema', () => {
   it('normaliza el celular y deja el consentimiento desmarcado', () => {
-    const r = registroSchema.parse({ nombre: ' Ana ', telefono: '0343 15 412-3456' });
-    expect(r).toEqual({ nombre: 'Ana', telefono: '5493434123456', aceptaMensajes: false });
+    const r = validar(registroSchema, { nombre: ' Ana ', telefono: '0343 15 412-3456' });
+    expect(r).toEqual({ ok: true, datos: { nombre: 'Ana', telefono: '5493434123456', aceptaMensajes: false } });
+  });
+  it('da mensajes en castellano', () => {
+    expect(validar(registroSchema, { nombre: 'Ana', telefono: '12' })).toEqual({ ok: false, mensaje: 'Celular inválido' });
+    expect(validar(registroSchema, { nombre: '', telefono: '3434123456' })).toEqual({ ok: false, mensaje: 'Revisá el nombre' });
+    expect(validar(programaSchema, { metaSellos: 0, premio: 'x', diasParaRecordar: 1, mensajeRecordatorio: 'x' })).toEqual({
+      ok: false,
+      mensaje: 'Revisá los sellos para el premio',
+    });
   });
 });
