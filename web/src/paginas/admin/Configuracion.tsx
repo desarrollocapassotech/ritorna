@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { achicarImagen, coloresDeImagen } from '../../utiles/imagen.ts';
 import { useAvisar } from '../../componentes/toast.tsx';
 import { RUBROS } from '../../utiles/rubros.ts';
-import { MostrarClave } from '../../componentes/MostrarClave.tsx';
+import { ClaveRescate } from '../../componentes/ClaveRescate.tsx';
 import { AvisosPush } from '../../componentes/AvisosPush.tsx';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Configuracion as Conf, PremioParcial, SesionDispositivo } from '@ritorna/shared/web';
@@ -144,7 +144,9 @@ export function Configuracion() {
         <AvisosPush />
       </Seccion>
       <Dispositivos />
-      <ClaveRescate comercio={c.nombre} />
+      <Seccion icono="candado" titulo="Clave de rescate">
+        <ClaveRescate comercio={c.nombre} />
+      </Seccion>
     </div>
   );
 }
@@ -473,52 +475,6 @@ function Dispositivos() {
           Sumar dispositivo
         </Boton>
       )}
-    </Seccion>
-  );
-}
-
-/** Genera una clave de rescate nueva (la anterior deja de servir) y la muestra una vez. */
-function ClaveRescate({ comercio }: { comercio: string }) {
-  const avisar = useAvisar();
-  const [confirmar, setConfirmar] = useState(false);
-  const [clave, setClave] = useState('');
-  const [generando, setGenerando] = useState(false);
-
-  async function generar() {
-    setGenerando(true);
-    try {
-      setClave((await panelRepo.nuevaClaveRescate()).clave);
-    } catch (e) {
-      avisar(mensajeDeError(e), 'error');
-    } finally {
-      setGenerando(false);
-      setConfirmar(false);
-    }
-  }
-
-  return (
-    <Seccion icono="candado" titulo="Clave de rescate">
-      <p className="text-sm text-stone-500">Sirve para entrar a tu panel desde otro equipo si perdés el link o el celular.</p>
-      {confirmar ? (
-        <div className="space-y-3 rounded-2xl bg-stone-50 p-4">
-          <p className="text-sm font-medium">Si ya tenías una clave, deja de funcionar. ¿Generar una nueva?</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Boton variante="claro" onClick={() => setConfirmar(false)}>
-              Volver
-            </Boton>
-            <Boton variante="oscuro" icono="check" disabled={generando} onClick={() => void generar()}>
-              Generar
-            </Boton>
-          </div>
-        </div>
-      ) : (
-        <Boton variante="claro" icono="candado" className="w-full" onClick={() => setConfirmar(true)}>
-          Generar clave nueva
-        </Boton>
-      )}
-      <Modal abierto={!!clave} alCerrar={() => setClave('')} titulo={<h2 className="text-lg font-semibold">Tu clave de rescate</h2>}>
-        <MostrarClave clave={clave} comercio={comercio} />
-      </Modal>
     </Seccion>
   );
 }

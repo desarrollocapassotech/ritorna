@@ -7,10 +7,13 @@ import { Aviso, BotonIcono, Caja, Cargando, Vacio } from '../../componentes/ui.t
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { InvitacionAvisos } from '../../componentes/AvisosPush.tsx';
 import { alRecibirNovedad } from '../../utiles/push.ts';
+import { ClaveRescate } from '../../componentes/ClaveRescate.tsx';
+import { usePanel } from './contexto.ts';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 
 export function Inicio() {
+  const { sesion } = usePanel();
   const [pendientes, setPendientes] = useState<Pendientes | null>(null);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -132,6 +135,16 @@ export function Inicio() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <Icono nombre="candado" className="h-5 w-5 text-[var(--acento-tinta)]" />
+          Clave de rescate
+        </h2>
+        <Caja className="space-y-3 p-4">
+          <ClaveRescate comercio={sesion.comercio.nombre} />
+        </Caja>
       </section>
     </div>
   );
