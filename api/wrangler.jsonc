@@ -24,7 +24,7 @@
     // En desarrollo la web corre en Vite (5173) y le pasa /api a este Worker.
     "URL_PUBLICA": "http://localhost:5173",
     // Celular de contacto para el botón de WhatsApp de la home (formato wa.me: 549...). Vacío = sin botón.
-    "WHATSAPP_CONTACTO": "",
+    "WHATSAPP_CONTACTO": "5493435332132",
     // Turnstile (anti-robots del alta de comercios). En local, la clave de prueba de Cloudflare que siempre pasa.
     "TURNSTILE_SITEKEY": "1x00000000000000000000AA"
   },
@@ -49,7 +49,7 @@
         // La app (tarjetas, panel, alta). La presentación queda en URL_SITIO.
         "URL_PUBLICA": "https://app.ritorna.com.ar",
         "URL_SITIO": "https://ritorna.com.ar",
-        "WHATSAPP_CONTACTO": "",
+        "WHATSAPP_CONTACTO": "5493435332132",
         // Sitekey del widget de Turnstile de producción (pública). Su secreto va en TURNSTILE_SECRETO.
         "TURNSTILE_SITEKEY": ""
       },
