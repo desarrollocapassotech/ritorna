@@ -25,6 +25,7 @@ export function Home() {
       <ComoFunciona />
       <Rubros />
       <Ventajas />
+      <Preguntas />
       <Final contacto={contacto} />
       <footer className="flex items-center justify-center gap-2 bg-cafe pb-10 text-sm text-white/50">
         <LogoRitorna variante="r" className="h-4 opacity-70" />
@@ -322,6 +323,52 @@ function Ventaja({ icono, titulo, texto, retraso }: { icono: NombreIcono; titulo
         <h3 className="mt-4 text-lg leading-tight font-bold tracking-tight">{titulo}</h3>
         <p className="mt-1 text-sm text-cafe/60">{texto}</p>
       </div>
+    </li>
+  );
+}
+
+/* ---------------- Preguntas frecuentes ---------------- */
+
+const preguntas: { p: string; r: string }[] = [
+  { p: '¿Mis clientes tienen que bajar una app?', r: 'No. Escanean el QR con la cámara y la tarjeta se abre en el navegador.' },
+  {
+    p: '¿Cuánto cuesta?',
+    r: `Los primeros ${DIAS_PRUEBA} días son gratis. Después es una suscripción mensual por Mercado Pago.`,
+  },
+  { p: '¿Necesito tarjeta para probarlo?', r: 'No. Te registrás con tu WhatsApp y una contraseña, y listo.' },
+  { p: '¿Y si alguien se suma sellos de más?', r: 'No puede: cada sello lo aprobás vos desde tu celular.' },
+  { p: '¿Puedo cambiar el premio?', r: 'Sí, cuando quieras desde Ajustes. Hasta podés sumar premios en el camino.' },
+  { p: '¿Qué pasa si mi cliente cambia de celular?', r: 'Pone su número, vos lo aprobás y sigue con los mismos sellos.' },
+];
+
+function Preguntas() {
+  return (
+    <section className="px-5 pb-16 sm:pb-24">
+      <div className="mx-auto max-w-2xl">
+        <Titulo>Preguntas frecuentes</Titulo>
+        <ul className="mt-10 space-y-3">
+          {preguntas.map((x, i) => (
+            <Pregunta key={x.p} {...x} retraso={i * 0.06} />
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Pregunta({ p, r, retraso }: { p: string; r: string; retraso: number }) {
+  const ref = useAparecer<HTMLLIElement>();
+  return (
+    <li ref={ref} className="aparecer" style={{ '--retraso': `${retraso}s` } as CSSProperties}>
+      <details className="group rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition open:shadow-md">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-bold tracking-tight select-none sm:px-6 sm:py-5 sm:text-lg [&::-webkit-details-marker]:hidden">
+          {p}
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ladrillo/12 text-ladrillo-oscuro transition duration-300 group-open:rotate-45 group-open:bg-ladrillo group-open:text-white">
+            <Icono nombre="mas" className="h-4 w-4" />
+          </span>
+        </summary>
+        <p className="animate-[subir_0.35s_ease-out_both] px-5 pb-5 text-cafe/70 sm:px-6">{r}</p>
+      </details>
     </li>
   );
 }
