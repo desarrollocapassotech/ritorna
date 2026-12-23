@@ -36,29 +36,26 @@ Requisitos: Node 22.18 o más nuevo y pnpm 10.
 
 ```bash
 pnpm install
-cp api/.dev.vars.ejemplo api/.dev.vars        # DATABASE_URL de la rama "desarrollo" de Neon
-cp api/.env.ejemplo api/.env.desarrollo       # lo mismo, para los scripts
-pnpm --filter @ritorna/api db:migrar          # crea las tablas
-pnpm --filter @ritorna/api seed               # peluquería y lavadero de ejemplo; imprime los links
-pnpm dev                                      # web en http://localhost:5173 y Worker en :8787
+pnpm test        # tests con PGlite (PostgreSQL en memoria): no hace falta base
+pnpm typecheck
+pnpm --filter @ritorna/api medir   # CPU de los endpoints principales
 ```
 
-Tests: `pnpm test` (usan PGlite, un PostgreSQL en memoria: no hace falta base). Tipos: `pnpm typecheck`.
-Medición de CPU de los endpoints principales: `pnpm --filter @ritorna/api medir`.
+Hay una sola base de Neon, la de producción. Para correr la app completa en local (`pnpm dev`: web en http://localhost:5173 y Worker en :8787) ver [docs/entornos.md](docs/entornos.md#desarrollo-local).
 
 ## Scripts de administración
 
-Se corren contra el entorno de `ENTORNO` (por defecto `desarrollo`), con las variables de `api/.env.<entorno>`:
+Se corren con las variables de `api/.env.<ENTORNO>` (ver `api/.env.ejemplo`):
 
 ```bash
 # Alta de comercio con su programa: imprime el primer link de acceso (vence en 24 h, un solo uso)
-ENTORNO=prueba pnpm --filter @ritorna/api alta-comercio -- --slug peluqueria-x --nombre "Peluquería X" \
+ENTORNO=produccion pnpm --filter @ritorna/api alta-comercio -- --slug peluqueria-x --nombre "Peluquería X" \
   --rubro "Peluquería" --color "#7c3aed" --meta 8 --premio "Un corte gratis" --dias 30 \
   --mensaje "Hola {nombre}! Hace {dias} días que no pasás por {comercio}."
 
-ENTORNO=prueba pnpm --filter @ritorna/api nuevo-link -- --slug peluqueria-x       # link nuevo
-ENTORNO=prueba pnpm --filter @ritorna/api cerrar-sesiones -- --slug peluqueria-x  # cierra todas las sesiones
-ENTORNO=prueba pnpm --filter @ritorna/api seed                                    # bloqueado en producción
+ENTORNO=produccion pnpm --filter @ritorna/api nuevo-link -- --slug peluqueria-x       # link nuevo
+ENTORNO=produccion pnpm --filter @ritorna/api cerrar-sesiones -- --slug peluqueria-x  # cierra todas las sesiones
+pnpm --filter @ritorna/api seed   # datos de ejemplo; se niega sobre la base de producción
 ```
 
 El slug no se puede cambiar desde el panel: rompería los QR ya impresos.

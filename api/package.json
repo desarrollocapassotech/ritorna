@@ -14,7 +14,6 @@
     "cerrar-sesiones": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/cerrar-sesiones.ts",
     "seed": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/seed.ts",
     "medir": "vitest run --config vitest.medir.config.ts",
-    "deploy:prueba": "pnpm --filter @ritorna/web build --mode prueba && wrangler deploy --env prueba",
     "deploy:produccion": "pnpm --filter @ritorna/web build --mode produccion && wrangler deploy --env produccion"
   },
   "dependencies": {

@@ -7,6 +7,13 @@ import type { Reloj } from '../dominio/reloj.ts';
 /** Datos de ejemplo para desarrollo y prueba. Nunca se corre en producción. */
 export async function sembrar(db: Db, reloj: Reloj, urlPublica: string, entorno: string) {
   if (entorno === 'produccion') throw new Error('El seed está bloqueado en producción');
+  // La base de producción tiene la tabla _entorno con 'produccion'. Si existe, no se siembra nunca,
+  // aunque el entorno local apunte a ella por error.
+  const marca = await filas<{ produccion: boolean }>(
+    db,
+    sql`select to_regclass('public._entorno') is not null as produccion`,
+  );
+  if (marca[0]?.produccion) throw new Error('El seed está bloqueado: esta base está marcada como producción');
 
   const hoy = fechaLocal(reloj.ahora());
   const comercios = [

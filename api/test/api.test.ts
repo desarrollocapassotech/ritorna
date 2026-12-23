@@ -314,5 +314,7 @@ describe('API de Ritorna', () => {
     const links = await sembrar(db, reloj, URL_PUBLICA, 'prueba');
     expect(Object.keys(links)).toEqual(['peluqueria-demo', 'lavadero-demo']);
     await expect(sembrar(db, reloj, URL_PUBLICA, 'produccion')).rejects.toThrow(/bloqueado/);
+    await db.execute(sql`create table _entorno (nombre text primary key)`);
+    await expect(sembrar(db, reloj, URL_PUBLICA, 'desarrollo')).rejects.toThrow(/marcada como producción/);
   });
 });

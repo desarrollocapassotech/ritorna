@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 // Las variables públicas de cada entorno viven en un solo lugar: api/wrangler.jsonc.
-// "vite build --mode prueba" toma env.prueba.vars; el modo de desarrollo toma las de arriba.
+// "vite build --mode produccion" toma env.produccion.vars; el modo de desarrollo toma las de arriba.
 function varsDelEntorno(modo: string): Record<string, string> {
   const texto = sinComentarios(readFileSync(new URL('../api/wrangler.jsonc', import.meta.url), 'utf8'));
   const conf = JSON.parse(texto.replace(/,(\s*[}\]])/g, '$1'));

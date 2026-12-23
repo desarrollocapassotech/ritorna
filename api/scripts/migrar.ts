@@ -1,5 +1,5 @@
 // Aplica las migraciones de ./migraciones que falten, cada una en una transacción.
-// ENTORNO=prueba pnpm --filter @ritorna/api db:migrar
+// ENTORNO=produccion pnpm --filter @ritorna/api db:migrar
 import { readdir, readFile } from 'node:fs/promises';
 import { neon } from '@neondatabase/serverless';
 import { correr } from './_comun.ts';

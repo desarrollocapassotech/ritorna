@@ -1,7 +1,7 @@
 // Ritorna: un único Worker sirve el frontend (../web/dist) y la API en /api.
-// El nivel superior es el entorno de desarrollo (wrangler dev).
-// "prueba" y "produccion" se publican con: wrangler deploy --env <entorno>.
-// Secretos (DATABASE_URL): .dev.vars en local, "wrangler secret put DATABASE_URL --env <entorno>" en la nube.
+// El nivel superior es el entorno local (wrangler dev). "produccion" se publica con: wrangler deploy --env produccion.
+// Secretos (DATABASE_URL): .dev.vars en local, "wrangler secret put DATABASE_URL --env produccion" en la nube.
+// Hay una sola base de Neon (producción): ver docs/entornos.md.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "ritorna-desarrollo",
@@ -30,22 +30,6 @@
     { "name": "LIMITE_ACCESO", "namespace_id": "1103", "simple": { "limit": 10, "period": 60 } }
   ],
   "env": {
-    "prueba": {
-      "name": "ritorna-prueba",
-      "workers_dev": true,
-      "vars": {
-        "ENTORNO": "prueba",
-        // Completar con la URL que muestra "wrangler deploy --env prueba" la primera vez.
-        "URL_PUBLICA": "https://ritorna-prueba.SUBDOMINIO.workers.dev",
-        "WHATSAPP_CONTACTO": ""
-      },
-      "secrets": { "required": ["DATABASE_URL"] },
-      "ratelimits": [
-        { "name": "LIMITE_LECTURA", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } },
-        { "name": "LIMITE_ESCRITURA", "namespace_id": "2102", "simple": { "limit": 20, "period": 60 } },
-        { "name": "LIMITE_ACCESO", "namespace_id": "2103", "simple": { "limit": 10, "period": 60 } }
-      ]
-    },
     "produccion": {
       "name": "ritorna",
       "workers_dev": false,
