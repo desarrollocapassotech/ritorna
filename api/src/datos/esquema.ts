@@ -42,6 +42,8 @@ export const comercio = pgTable(
     // Intentos fallidos seguidos: al quinto se bloquea el acceso por un rato.
     intentosFallidos: integer('intentos_fallidos').notNull().default(0),
     bloqueadoHasta: instante('bloqueado_hasta'),
+    // Lo marca el dueño de Ritorna en el admin cuando el comercio se suscribe (no hay integración con Mercado Pago).
+    suscripto: boolean('suscripto').notNull().default(false),
     creadoEn: instante('creado_en').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('comercio_slug_uq').on(t.slug), uniqueIndex('comercio_telefono_uq').on(t.telefono)],

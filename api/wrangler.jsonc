@@ -25,6 +25,8 @@
     "URL_PUBLICA": "http://localhost:5173",
     // Celular de contacto para el botón de WhatsApp de la home (formato wa.me: 549...). Vacío = sin botón.
     "WHATSAPP_CONTACTO": "5493435332132",
+    // Link de suscripción de Mercado Pago que ve el comercio en su panel.
+    "SUSCRIPCION_URL": "https://mpago.la/17w78ay",
     // Turnstile (anti-robots del alta de comercios). En local, la clave de prueba de Cloudflare que siempre pasa.
     "TURNSTILE_SITEKEY": "1x00000000000000000000AA"
   },
@@ -53,6 +55,7 @@
         // Admin de comercios (solo el dueño de Ritorna). En desarrollo está en /gestion.
         "URL_ADMIN": "https://admin.ritorna.com.ar",
         "WHATSAPP_CONTACTO": "5493435332132",
+        "SUSCRIPCION_URL": "https://mpago.la/17w78ay",
         // Sitekey del widget de Turnstile de producción (pública). Su secreto va en TURNSTILE_SECRETO.
         "TURNSTILE_SITEKEY": "0x4AAAAAAG-fmo_CF2a4vqA4"
       },

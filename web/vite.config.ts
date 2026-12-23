@@ -43,6 +43,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     define: {
       __WHATSAPP_CONTACTO__: JSON.stringify(vars.WHATSAPP_CONTACTO ?? ''),
+      __SUSCRIPCION_URL__: JSON.stringify(vars.SUSCRIPCION_URL ?? ''),
       __URL_APP__: JSON.stringify(vars.URL_PUBLICA ?? ''),
       __URL_SITIO__: JSON.stringify(vars.URL_SITIO ?? ''),
       __TURNSTILE_SITEKEY__: JSON.stringify(vars.TURNSTILE_SITEKEY ?? ''),

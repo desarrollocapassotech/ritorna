@@ -57,6 +57,8 @@ export interface SesionPanel {
   urlPublica: string;
   /** WhatsApp con el que entra (549...), o null si todavía no cargó WhatsApp y contraseña. */
   acceso: { telefono: string } | null;
+  /** Prueba gratis: hasta cuándo, y si ya está suscripto (entonces no se le muestra nada). */
+  suscripcion: { pruebaHasta: string; suscripto: boolean };
 }
 
 export interface VisitaPendiente {
@@ -157,6 +159,7 @@ export interface ComercioGestion {
   /** WhatsApp con el que entra (549...), o null si no cargó acceso. */
   telefono: string | null;
   activo: boolean;
+  suscripto: boolean;
   creadoEn: string;
   clientes: number;
   /** Visitas aprobadas en los últimos 30 días. */

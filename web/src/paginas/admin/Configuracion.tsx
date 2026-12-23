@@ -3,6 +3,7 @@ import { achicarImagen, coloresDeImagen } from '../../utiles/imagen.ts';
 import { useAvisar } from '../../componentes/toast.tsx';
 import { RUBROS } from '../../utiles/rubros.ts';
 import { AccesoPanel } from '../../componentes/Acceso.tsx';
+import { AvisoSuscripcion } from '../../componentes/Suscripcion.tsx';
 import { AvisosPush } from '../../componentes/AvisosPush.tsx';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Configuracion as Conf, PremioParcial, SesionDispositivo } from '@ritorna/shared/web';
@@ -140,6 +141,7 @@ export function Configuracion() {
           </Boton>
         </BarraAccion>
       </form>
+      {!sesion.suscripcion.suscripto && <AvisoSuscripcion suscripcion={sesion.suscripcion} siempre />}
       <Seccion icono="campana" titulo="Avisos en este dispositivo">
         <AvisosPush />
       </Seccion>

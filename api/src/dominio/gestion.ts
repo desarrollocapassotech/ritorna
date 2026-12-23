@@ -76,6 +76,9 @@ export async function linkDeEntrada(db: Db, reloj: Reloj, id: string, urlPublica
   return generarLinkAcceso(db, reloj, id, urlPublica);
 }
 
-export async function cambiarActivo(db: Db, reloj: Reloj, id: string, activo: boolean): Promise<void> {
-  if (!(await gestion.cambiarActivo(db, id, activo, momento(reloj).ahora))) throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+export async function cambiarEstado(db: Db, reloj: Reloj, id: string, cambios: { activo?: boolean | undefined; suscripto?: boolean | undefined }) {
+  if (cambios.activo !== undefined && !(await gestion.cambiarActivo(db, id, cambios.activo, momento(reloj).ahora)))
+    throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+  if (cambios.suscripto !== undefined && !(await gestion.marcarSuscripto(db, id, cambios.suscripto)))
+    throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
 }

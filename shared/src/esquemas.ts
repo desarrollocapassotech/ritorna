@@ -20,7 +20,6 @@ export const telefonoSchema = z.pipe(
   }),
 );
 
-export { CONTRASENA_MIN };
 export const contrasenaSchema = z.string().check(
   z.minLength(CONTRASENA_MIN, `La contraseña tiene que tener al menos ${CONTRASENA_MIN} caracteres`),
   z.maxLength(100),
@@ -70,7 +69,7 @@ export const entrarSchema = z.object({ telefono: telefonoSchema, contrasena: z.s
 
 /** Admin de comercios. */
 export const entrarGestionSchema = z.object({ contrasena: z.string().check(z.minLength(1), z.maxLength(200)) });
-export const estadoComercioSchema = z.object({ activo: z.boolean() });
+export const estadoComercioSchema = z.object({ activo: z.optional(z.boolean()), suscripto: z.optional(z.boolean()) });
 
 /** Cargar o cambiar el acceso desde Ajustes. Si ya había contraseña, hace falta la actual. */
 export const accesoSchema = z.object({

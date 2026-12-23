@@ -134,10 +134,13 @@ export async function registrarExito(db: Db, comercioId: string): Promise<void> 
   await db.execute(sql`update comercio set intentos_fallidos = 0, bloqueado_hasta = null where id = ${comercioId}`);
 }
 
-export async function datosAcceso(db: Db, comercioId: string): Promise<{ telefono: string | null; claveHash: string | null } | null> {
-  const r = await filas<{ telefono: string | null; claveHash: string | null }>(
+export async function datosAcceso(
+  db: Db,
+  comercioId: string,
+): Promise<{ telefono: string | null; claveHash: string | null; creadoEn: string; suscripto: boolean } | null> {
+  const r = await filas<{ telefono: string | null; claveHash: string | null; creadoEn: string; suscripto: boolean }>(
     db,
-    sql`select telefono, clave_hash as "claveHash" from comercio where id = ${comercioId}`,
+    sql`select telefono, clave_hash as "claveHash", ${iso('creado_en')} as "creadoEn", suscripto from comercio where id = ${comercioId}`,
   );
   return r[0] ?? null;
 }

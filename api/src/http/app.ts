@@ -298,9 +298,10 @@ export function crearApp(dep: Dependencias = {}) {
   };
 
   panel.get('/sesion', async (c) => {
-    const [conf, datosAcceso] = await Promise.all([
+    const [conf, datosAcceso, suscripcion] = await Promise.all([
       comercios.configuracion(c.var.db, comercioId(c)),
       acceso.leerAcceso(c.var.db, comercioId(c)),
+      acceso.leerSuscripcion(c.var.db, comercioId(c)),
     ]);
     const r: SesionPanel = {
       comercio: {
@@ -313,6 +314,7 @@ export function crearApp(dep: Dependencias = {}) {
       programa: { metaSellos: conf.programa.metaSellos, premio: conf.programa.premio, premiosParciales: conf.programa.premiosParciales },
       urlPublica: c.env.URL_PUBLICA,
       acceso: datosAcceso,
+      suscripcion,
     };
     return c.json(r);
   });
@@ -477,8 +479,7 @@ export function crearApp(dep: Dependencias = {}) {
     c.json({ link: await gestion.linkDeEntrada(c.var.db, c.var.reloj, idParam(c, 'id'), c.env.URL_PUBLICA) }, 201),
   );
   gestionApi.post('/comercios/:id/estado', async (c) => {
-    const { activo } = await leer(c, estadoComercioSchema);
-    await gestion.cambiarActivo(c.var.db, c.var.reloj, idParam(c, 'id'), activo);
+    await gestion.cambiarEstado(c.var.db, c.var.reloj, idParam(c, 'id'), await leer(c, estadoComercioSchema));
     return c.json({ ok: true });
   });
 

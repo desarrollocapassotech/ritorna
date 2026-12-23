@@ -22,8 +22,9 @@ export function haceCuanto(iso: string | null): string {
 /** 5493434123456 → "343 412 3456". */
 export const whatsapp = (t: string) => t.slice(3).replace(/^(\d+)(\d{3})(\d{4})$/, '$1 $2 $3');
 
-export function Estado({ c }: { c: Pick<ComercioGestion, 'activo' | 'creadoEn'> }) {
+export function Estado({ c }: { c: Pick<ComercioGestion, 'activo' | 'creadoEn' | 'suscripto'> }) {
   if (!c.activo) return <Etiqueta clase="bg-red-50 text-red-700 ring-red-200">Suspendido</Etiqueta>;
+  if (c.suscripto) return <Etiqueta clase="bg-sky-50 text-sky-800 ring-sky-200">Suscripto</Etiqueta>;
   const d = diasDePrueba(c.creadoEn);
   if (d > 7) return <Etiqueta clase="bg-emerald-50 text-emerald-800 ring-emerald-200">Prueba · {d} días</Etiqueta>;
   if (d > 0) return <Etiqueta clase="bg-amber-50 text-amber-800 ring-amber-200">Prueba · {d === 1 ? 'último día' : `${d} días`}</Etiqueta>;

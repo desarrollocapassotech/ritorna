@@ -9,5 +9,6 @@ export const gestionRepo = {
   comercios: () => pedir<ComercioGestion[]>('GET', '/gestion/comercios'),
   detalle: (id: string) => pedir<DetalleGestion>('GET', `/gestion/comercios/${id}`),
   link: (id: string) => pedir<{ link: string }>('POST', `/gestion/comercios/${id}/link`),
-  cambiarEstado: (id: string, activo: boolean) => pedir<{ ok: true }>('POST', `/gestion/comercios/${id}/estado`, { cuerpo: { activo } }),
+  cambiarEstado: (id: string, cambios: { activo?: boolean; suscripto?: boolean }) =>
+    pedir<{ ok: true }>('POST', `/gestion/comercios/${id}/estado`, { cuerpo: cambios }),
 };

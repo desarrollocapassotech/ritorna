@@ -1,4 +1,4 @@
-import type { SesionDispositivo } from '@ritorna/shared';
+import { DIAS_PRUEBA, type SesionDispositivo } from '@ritorna/shared';
 import * as accesos from '../datos/accesos.ts';
 import type { Db } from '../datos/db.ts';
 import { generarToken, hashToken, pareceToken } from '../seguridad/tokens.ts';
@@ -71,6 +71,13 @@ export async function entrarConContrasena(
   });
   if (pareceToken(sesionAnterior)) await accesos.revocarPorToken(db, c.id, await hashToken(sesionAnterior), ahora);
   return { sesionToken, comercioId: c.id };
+}
+
+/** Hasta cuándo dura la prueba gratis y si ya está suscripto. */
+export async function leerSuscripcion(db: Db, comercioId: string): Promise<{ pruebaHasta: string; suscripto: boolean }> {
+  const a = await accesos.datosAcceso(db, comercioId);
+  if (!a) throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+  return { pruebaHasta: sumarDias(new Date(a.creadoEn), DIAS_PRUEBA), suscripto: a.suscripto };
 }
 
 /** WhatsApp con el que entra el comercio, o null si todavía no cargó acceso. */

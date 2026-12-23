@@ -1,0 +1,1 @@
+ALTER TABLE "comercio" ADD COLUMN "suscripto" boolean DEFAULT false NOT NULL;

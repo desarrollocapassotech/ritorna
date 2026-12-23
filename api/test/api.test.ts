@@ -477,6 +477,13 @@ describe('API de Ritorna', () => {
     expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { activo: true } })).status).toBe(200);
     expect((await http('GET', '/api/publico/comercios/pelu')).status).toBe(200);
 
+    // Prueba gratis de 60 días; al marcarlo suscripto, el panel lo sabe
+    const ses = (await http('GET', '/api/panel/sesion', { cookie: await entrar((await admin('POST', `/api/gestion/comercios/${id}/link`, { cookie })).json.link) })).json;
+    expect(ses.suscripcion.suscripto).toBe(false);
+    expect(Date.parse(ses.suscripcion.pruebaHasta) - Date.parse(lista.json[0].creadoEn)).toBe(60 * 86_400_000);
+    expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { suscripto: true } })).status).toBe(200);
+    expect((await admin('GET', '/api/gestion/comercios', { cookie })).json[0]).toMatchObject({ suscripto: true, activo: true });
+
     // Vence a las 12 horas
     reloj.avanzarHoras(13);
     expect((await admin('GET', '/api/gestion/comercios', { cookie })).status).toBe(401);

@@ -9,6 +9,7 @@ import { InvitacionAvisos } from '../../componentes/AvisosPush.tsx';
 import { alRecibirNovedad } from '../../utiles/push.ts';
 import { Link } from 'react-router';
 import { usePanel } from './contexto.ts';
+import { AvisoSuscripcion } from '../../componentes/Suscripcion.tsx';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 
@@ -96,6 +97,7 @@ export function Inicio() {
           <Icono nombre="chevron" className="h-5 w-5 text-stone-400" />
         </Link>
       )}
+      <AvisoSuscripcion suscripcion={sesion.suscripcion} />
       <InvitacionAvisos />
       <section className="grid grid-cols-3 gap-3">
         <Contador icono="clientes" valor={resumen?.clientes} texto="Clientes" />

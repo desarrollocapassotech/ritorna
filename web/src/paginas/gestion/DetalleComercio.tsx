@@ -4,7 +4,7 @@ import type { DetalleGestion } from '@ritorna/shared/web';
 import { gestionRepo } from '../../repos/gestion.ts';
 import { mensajeDeError } from '../../repos/http.ts';
 import { useAvisar } from '../../componentes/toast.tsx';
-import { Aviso, Boton, Caja, Cargando, Modal, Vacio } from '../../componentes/ui.tsx';
+import { Aviso, Boton, Caja, Cargando, Interruptor, Modal, Vacio } from '../../componentes/ui.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { Estado, fecha, haceCuanto, whatsapp } from './utiles.tsx';
 
@@ -37,11 +37,13 @@ export function DetalleComercio() {
     }
   }
 
-  async function cambiarEstado(activo: boolean) {
+  async function cambiarEstado(cambios: { activo?: boolean; suscripto?: boolean }) {
     setOcupado(true);
     try {
-      await gestionRepo.cambiarEstado(id, activo);
-      avisar(activo ? 'Comercio reactivado' : 'Comercio suspendido');
+      await gestionRepo.cambiarEstado(id, cambios);
+      avisar(
+        cambios.activo === true ? 'Comercio reactivado' : cambios.activo === false ? 'Comercio suspendido' : cambios.suscripto ? 'Marcado como suscripto' : 'Marcado como no suscripto',
+      );
       setConfirmarSuspension(false);
       await cargar();
     } catch (e) {
@@ -112,6 +114,15 @@ export function DetalleComercio() {
             </Fila>
           ))}
           <Fila etiqueta="Recordatorio">a los {d.programa.diasParaRecordar} días sin venir</Fila>
+          <div className="pt-2">
+            <Interruptor
+              icono="check"
+              texto="Suscripto en Mercado Pago"
+              activo={c.suscripto}
+              alCambiar={(v) => void cambiarEstado({ suscripto: v })}
+            />
+            <p className="mt-1.5 text-xs text-stone-500">Marcalo cuando veas su suscripción en Mercado Pago: deja de ver el aviso de la prueba.</p>
+          </div>
         </Seccion>
 
         <Seccion icono="candado" titulo="Acceso">
@@ -124,7 +135,7 @@ export function DetalleComercio() {
               Suspender comercio
             </Boton>
           ) : (
-            <Boton variante="claro" icono="check" className="w-full" disabled={ocupado} onClick={() => void cambiarEstado(true)}>
+            <Boton variante="claro" icono="check" className="w-full" disabled={ocupado} onClick={() => void cambiarEstado({ activo: true })}>
               Reactivar comercio
             </Boton>
           )}
@@ -207,7 +218,7 @@ export function DetalleComercio() {
             <Boton variante="claro" onClick={() => setConfirmarSuspension(false)}>
               Volver
             </Boton>
-            <Boton variante="peligro" icono="alerta" disabled={ocupado} onClick={() => void cambiarEstado(false)}>
+            <Boton variante="peligro" icono="alerta" disabled={ocupado} onClick={() => void cambiarEstado({ activo: false })}>
               Suspender
             </Boton>
           </div>
