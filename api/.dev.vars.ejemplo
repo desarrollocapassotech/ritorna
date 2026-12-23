@@ -4,3 +4,6 @@ DATABASE_URL=postgresql://usuario:clave@ep-xxxx-pooler.sa-east-1.aws.neon.tech/n
 SECRETO_PANEL=cambiar-por-un-texto-largo-al-azar
 # Turnstile en local: el secreto de prueba de Cloudflare que siempre pasa (va con la sitekey de prueba de wrangler.jsonc).
 TURNSTILE_SECRETO=1x0000000000000000000000000000000AA
+# Avisos push del panel: generar con `pnpm --filter @ritorna/api vapid`. Sin ellas no se envían avisos.
+VAPID_PUBLICA=
+VAPID_PRIVADA=

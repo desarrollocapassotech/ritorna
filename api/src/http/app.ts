@@ -5,6 +5,8 @@ import {
   canjeSchema,
   altaPublicaSchema,
   claveRescateSchema,
+  suscripcionPushSchema,
+  bajaPushSchema,
   configuracionSchema,
   mensajesSchema,
   recuperacionSchema,
@@ -17,6 +19,9 @@ import {
 import { crearDb, type Db } from '../datos/db.ts';
 import * as acceso from '../dominio/acceso.ts';
 import { verificarTurnstile } from '../seguridad/turnstile.ts';
+import { endpointValido } from '../seguridad/webpush.ts';
+import { avisarComercio, type Aviso } from '../dominio/avisos.ts';
+import * as push from '../datos/push.ts';
 import * as clientes from '../dominio/clientes.ts';
 import * as comercios from '../dominio/comercios.ts';
 import { ErrorDominio, type CodigoError } from '../dominio/errores.ts';
@@ -156,7 +161,7 @@ export function crearApp(dep: Dependencias = {}) {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'registro');
     const datos = await leer(c, registroSchema);
     const r = await clientes.registrar(c.var.db, c.var.reloj, slugValido(c), datos);
-    if (r.respuesta.estado === 'pendiente') await enSegundoPlano(c, marcarNovedad(c.env, r.comercioId, c.var.reloj.ahora().getTime()));
+    if (r.respuesta.estado === 'pendiente') await enSegundoPlano(c, novedad(c, r.comercioId, AVISO_RECUPERACION));
     return c.json(r.respuesta, 201);
   });
 
@@ -164,7 +169,7 @@ export function crearApp(dep: Dependencias = {}) {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'recuperacion');
     const { telefono } = await leer(c, recuperacionSchema);
     const r = await clientes.pedirRecuperacion(c.var.db, c.var.reloj, slugValido(c), telefono);
-    await enSegundoPlano(c, marcarNovedad(c.env, r.comercioId, c.var.reloj.ahora().getTime()));
+    await enSegundoPlano(c, novedad(c, r.comercioId, AVISO_RECUPERACION));
     return c.json(r.respuesta, 201);
   });
 
@@ -175,8 +180,8 @@ export function crearApp(dep: Dependencias = {}) {
 
   api.post('/publico/comercios/:slug/sello', async (c) => {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'sello');
-    const comercioId = await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
-    await enSegundoPlano(c, marcarNovedad(c.env, comercioId, c.var.reloj.ahora().getTime()));
+    const r = await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
+    await enSegundoPlano(c, novedad(c, r.comercioId, { titulo: 'Pedido de sello', cuerpo: `${r.nombre} pidió su sello`, url: '/admin' }));
     return c.json({ ok: true }, 201);
   });
 
@@ -361,6 +366,35 @@ export function crearApp(dep: Dependencias = {}) {
     c.json({ link: await acceso.generarLinkAcceso(c.var.db, c.var.reloj, comercioId(c), c.env.URL_PUBLICA) }, 201),
   );
 
+  // ----- Notificaciones push de este dispositivo -----
+  panel.get('/push', (c) => c.json({ clave: c.env.VAPID_PUBLICA ?? null }));
+
+  panel.post('/push', async (c) => {
+    const { endpoint, keys } = await leer(c, suscripcionPushSchema);
+    if (!endpointValido(endpoint)) throw new ErrorDominio('datos_invalidos', 'Este navegador no es compatible con los avisos');
+    await push.guardar(c.var.db, comercioId(c), c.var.sesion.sesionId, { endpoint, ...keys }, c.var.reloj.ahora().toISOString());
+    return c.json({ ok: true }, 201);
+  });
+
+  panel.post('/push/baja', async (c) => {
+    const { endpoint } = await leer(c, bajaPushSchema);
+    await push.borrar(c.var.db, comercioId(c), endpoint);
+    return c.json({ ok: true });
+  });
+
+  panel.post('/push/prueba', async (c) => {
+    const enviados = await avisarComercio(
+      c.var.db,
+      vapid(c.env),
+      comercioId(c),
+      { titulo: 'Avisos activados', cuerpo: 'Así te vamos a avisar de cada pedido nuevo', url: '/admin' },
+      c.var.reloj.ahora(),
+      undefined,
+      c.var.sesion.sesionId,
+    );
+    return c.json({ enviados });
+  });
+
   panel.post('/rescate', async (c) =>
     c.json({ clave: await acceso.nuevaClaveRescate(c.var.db, comercioId(c)) }, 201),
   );
@@ -382,6 +416,24 @@ async function enSegundoPlano(c: Context<Entorno>, p: Promise<unknown>) {
   } catch {
     await segura;
   }
+}
+
+const AVISO_RECUPERACION: Aviso = { titulo: 'Recuperar tarjeta', cuerpo: 'Un cliente pide entrar desde otro teléfono', url: '/admin' };
+
+function vapid(env: Bindings) {
+  return env.VAPID_PUBLICA && env.VAPID_PRIVADA
+    ? { publica: env.VAPID_PUBLICA, privada: env.VAPID_PRIVADA, contacto: env.URL_PUBLICA }
+    : null;
+}
+
+/** Pedido nuevo: marca la novedad para el panel abierto y manda el push a los dispositivos. */
+async function novedad(c: Context<Entorno>, comercioId: string, aviso: Aviso) {
+  await Promise.all([
+    marcarNovedad(c.env, comercioId, c.var.reloj.ahora().getTime()),
+    avisarComercio(c.var.db, vapid(c.env), comercioId, aviso, c.var.reloj.ahora()).catch(
+      (e) => console.error('push', e instanceof Error ? e.name : typeof e), // log-seguro
+    ),
+  ]);
 }
 
 function ponerCookie(c: Context<Entorno>, token: string) {

@@ -16,6 +16,7 @@ const trazos = {
   ajustes: <path d="M3 6h9M18 6h3M3 12h3M12 12h9M3 18h11M20 18h1M12 4h6v4h-6zM6 10h6v4H6zM14 16h6v4h-6z" />,
   refrescar: <path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v6h-6" />,
   mas: <path d="M12 4v16M4 12h16" />,
+  campana: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />,
   premio: <path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8c-1-3-3-5-5-4s0 4 5 4zM12 8c1-3 3-5 5-4s0 4-5 4z" />,
   basura: <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />,
   imprimir: <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z" />,

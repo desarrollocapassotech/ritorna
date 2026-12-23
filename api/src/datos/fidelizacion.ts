@@ -117,13 +117,15 @@ export async function crearVisitaPendiente(
   clienteId: string,
   fecha: string,
   ahora: string,
-): Promise<'creada' | 'ya_pedido'> {
+): Promise<{ nombre: string } | 'ya_pedido'> {
   try {
-    await db.execute(
+    const r = await filas<{ nombre: string }>(
+      db,
       sql`insert into visita (comercio_id, cliente_id, fecha_local, estado, creada_en)
-          values (${comercioId}, ${clienteId}, ${fecha}, 'pendiente', ${ahora})`,
+          values (${comercioId}, ${clienteId}, ${fecha}, 'pendiente', ${ahora})
+          returning (select nombre from cliente where comercio_id = ${comercioId} and id = ${clienteId})`,
     );
-    return 'creada';
+    return { nombre: r[0]!.nombre };
   } catch (e) {
     if (codigoPg(e) === UNICO_REPETIDO) return 'ya_pedido';
     throw e;

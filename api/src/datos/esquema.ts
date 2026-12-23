@@ -197,3 +197,23 @@ export const recordatorio = pgTable(
   },
   (t) => [delCliente(t, 'recordatorio_fk'), index('recordatorio_cliente_ix').on(t.clienteId, t.creadoEn)],
 );
+
+// Notificaciones push del panel: una suscripción por navegador, atada a su sesión.
+// Al cerrar o vencer la sesión deja de recibir (y se borra en cascada si se borra la sesión).
+export const suscripcionPush = pgTable(
+  'suscripcion_push',
+  {
+    id: id(),
+    comercioId: uuid('comercio_id')
+      .notNull()
+      .references(() => comercio.id, { onDelete: 'cascade' }),
+    sesionId: uuid('sesion_id')
+      .notNull()
+      .references(() => sesionComercio.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    creadaEn: instante('creada_en').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('suscripcion_push_endpoint_uq').on(t.endpoint), index('suscripcion_push_comercio_ix').on(t.comercioId)],
+);

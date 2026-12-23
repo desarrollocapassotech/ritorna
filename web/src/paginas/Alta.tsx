@@ -69,7 +69,7 @@ export function Alta() {
       </a>
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Creá la tarjeta de tu comercio</h1>
-        <p className="mt-1 text-stone-500">Gratis. Colores, logo y más premios los cambiás después.</p>
+        <p className="mt-1 text-stone-500">60 días gratis. Colores, logo y más premios los cambiás después.</p>
       </div>
       <form id="alta" onSubmit={crear} className="space-y-4">
         <Campo etiqueta="Nombre del comercio" icono="tienda" required maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} />

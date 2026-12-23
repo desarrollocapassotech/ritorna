@@ -58,6 +58,16 @@ export type AltaPublica = z.output<typeof altaPublicaSchema>;
 
 export const claveRescateSchema = z.object({ clave: z.string().check(z.minLength(20), z.maxLength(60)) });
 
+/** Suscripción push que manda el navegador (PushSubscription.toJSON()). */
+export const suscripcionPushSchema = z.object({
+  endpoint: z.string().check(z.maxLength(1000)),
+  keys: z.object({
+    p256dh: z.string().check(z.regex(/^[A-Za-z0-9_-]{80,100}$/)),
+    auth: z.string().check(z.regex(/^[A-Za-z0-9_-]{16,30}$/)),
+  }),
+});
+export const bajaPushSchema = z.object({ endpoint: z.string().check(z.maxLength(1000)) });
+
 export const canjeSchema = z.object({ hito: z.optional(entero(1, 49)) });
 
 export const canjeLinkSchema = z.object({ token: z.string().check(z.minLength(20), z.maxLength(100)) });

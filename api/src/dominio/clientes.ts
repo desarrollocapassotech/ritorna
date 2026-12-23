@@ -99,14 +99,14 @@ export async function verTarjeta(db: Db, reloj: Reloj, slug: string, token: stri
 }
 
 /** Pedir sello: crea una visita pendiente. Suma recién cuando el comercio la aprueba. Devuelve el comercioId. */
-export async function pedirSello(db: Db, reloj: Reloj, slug: string, token: string | undefined): Promise<string> {
+export async function pedirSello(db: Db, reloj: Reloj, slug: string, token: string | undefined): Promise<{ comercioId: string; nombre: string }> {
   const c = await comercioPublico(db, slug);
   const d = await dispositivoActivo(db, c.id, token);
   if (d.estado !== 'activo') throw new ErrorDominio('no_autorizado', 'Este teléfono todavía no está aprobado');
   const { ahora, hoy } = momento(reloj);
   const r = await fid.crearVisitaPendiente(db, c.id, d.clienteId, hoy, ahora);
   if (r === 'ya_pedido') throw new ErrorDominio('conflicto', 'Ya pediste tu sello de hoy');
-  return c.id;
+  return { comercioId: c.id, nombre: r.nombre };
 }
 
 export async function cambiarMensajes(db: Db, reloj: Reloj, slug: string, token: string | undefined, acepta: boolean): Promise<void> {

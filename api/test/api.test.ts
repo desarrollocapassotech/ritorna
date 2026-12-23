@@ -4,6 +4,7 @@ import type { Db } from '../src/datos/db.ts';
 import { darDeAlta } from '../src/dominio/comercios.ts';
 import { sembrar } from '../src/datos/seed.ts';
 import { crearApp } from '../src/http/app.ts';
+import { avisarComercio } from '../src/dominio/avisos.ts';
 import { canjear } from '../src/datos/fidelizacion.ts';
 import { baseDePrueba, clienteHttp, cookieDe, KvDePrueba, RelojFijo, URL_PUBLICA } from './ayudas.ts';
 
@@ -389,6 +390,45 @@ describe('API de Ritorna', () => {
     expect(raiz.headers.get('Location')).toBe('/admin');
     expect((await ir('https://app.sitio.test/api/salud')).status).toBe(200);
     expect((await ir('https://app.sitio.test/c/barber-bros')).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+  });
+
+  it('push: el comercio recibe un aviso por cada pedido, solo en sus dispositivos con sesión abierta', async () => {
+    const a = await alta(db, reloj, 'pelu');
+    const b = await alta(db, reloj, 'otro');
+    const cookieA = await entrar(a.link);
+    const cookieB = await entrar(b.link);
+    const sus = (n: number) => ({
+      endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
+      keys: { p256dh: 'B'.padEnd(87, 'x'), auth: 'a'.padEnd(22, 'y') },
+    });
+    expect((await http('POST', '/api/panel/push', { cookie: cookieA, cuerpo: sus(1) })).status).toBe(201);
+    expect((await http('POST', '/api/panel/push', { cookie: cookieB, cuerpo: sus(2) })).status).toBe(201);
+    // El Worker solo le pega a servicios de push conocidos
+    const ajeno = { ...sus(3), endpoint: 'https://evil.test/x' };
+    expect((await http('POST', '/api/panel/push', { cookie: cookieA, cuerpo: ajeno })).status).toBe(400);
+
+    const enviados: string[] = [];
+    const enviar = async (s: { endpoint: string }, aviso: unknown) => {
+      enviados.push(`${s.endpoint.slice(-1)}:${(aviso as { cuerpo: string }).cuerpo}`);
+      return s.endpoint.endsWith('2') ? ('vencida' as const) : ('enviado' as const);
+    };
+    const vapid = { publica: 'p', privada: 'q', contacto: URL_PUBLICA };
+    const aviso = { titulo: 'Pedido de sello', cuerpo: 'Ana pidió su sello', url: '/admin' };
+    expect(await avisarComercio(db, vapid, a.comercioId, aviso, reloj.ahora(), enviar)).toBe(1);
+    expect(enviados).toEqual(['1:Ana pidió su sello']); // nada al otro comercio
+    // Sin claves VAPID no se manda nada
+    expect(await avisarComercio(db, null, a.comercioId, aviso, reloj.ahora(), enviar)).toBe(0);
+    // Si el servicio dice que venció, se borra
+    expect(await avisarComercio(db, vapid, b.comercioId, aviso, reloj.ahora(), enviar)).toBe(0);
+    const quedan = (await db.execute(sql`select endpoint from suscripcion_push`)) as unknown as { rows: { endpoint: string }[] };
+    expect(quedan.rows.map((r) => r.endpoint.slice(-1))).toEqual(['1']);
+    // Al salir del panel en ese dispositivo deja de recibir
+    await http('POST', '/api/panel/salir', { cookie: cookieA });
+    enviados.length = 0;
+    expect(await avisarComercio(db, vapid, a.comercioId, aviso, reloj.ahora(), enviar)).toBe(0);
+    // El pedido de sello del cliente lleva el nombre (y sin claves no rompe el pedido)
+    const { token } = (await http('POST', '/api/publico/comercios/pelu/registro', { cuerpo: { nombre: 'Ana', telefono: '3434123456' } })).json;
+    expect((await http('POST', '/api/publico/comercios/pelu/sello', { token })).status).toBe(201);
   });
 
   it('a quién escribirle hoy', async () => {

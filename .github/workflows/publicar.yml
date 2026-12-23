@@ -4,6 +4,7 @@
 #   CLOUDFLARE_ACCOUNT_ID  id de la cuenta de Cloudflare
 #   DATABASE_URL           cadena de Neon con pooling (proyecto ritorna, rama produccion, base ritorna)
 #   SECRETO_PANEL          texto largo al azar (firma los tickets de novedades del panel)
+#   VAPID_PUBLICA / VAPID_PRIVADA  opcionales: claves de los avisos push (pnpm --filter @ritorna/api vapid). Sin ellas no hay avisos
 #   TURNSTILE_SECRETO      opcional: secreto del widget de Turnstile. Sin él, el alta de comercios queda cerrada
 name: Publicar
 
@@ -48,13 +49,15 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SECRETO_PANEL: ${{ secrets.SECRETO_PANEL }}
           TURNSTILE_SECRETO: ${{ secrets.TURNSTILE_SECRETO }}
+          VAPID_PUBLICA: ${{ secrets.VAPID_PUBLICA }}
+          VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
         run: |
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL SECRETO_PANEL; do
             if [ -z "${!v}" ]; then echo "Falta el secreto $v en GitHub"; exit 1; fi
           done
           umask 077
           archivo="$RUNNER_TEMP/secretos.json"
-          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL, ...(process.env.TURNSTILE_SECRETO ? { TURNSTILE_SECRETO: process.env.TURNSTILE_SECRETO } : {}) }))' "$archivo"
+          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL, ...(process.env.TURNSTILE_SECRETO ? { TURNSTILE_SECRETO: process.env.TURNSTILE_SECRETO } : {}), ...(process.env.VAPID_PRIVADA ? { VAPID_PUBLICA: process.env.VAPID_PUBLICA, VAPID_PRIVADA: process.env.VAPID_PRIVADA } : {}) }))' "$archivo"
           pnpm exec wrangler deploy --env produccion --secrets-file "$archivo"
           rm -f "$archivo"
 

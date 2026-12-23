@@ -41,7 +41,7 @@ export function Home() {
           className="mt-10 inline-flex min-h-14 items-center gap-3 rounded-xl bg-ladrillo-oscuro px-6 text-lg font-semibold text-white shadow-lg shadow-ladrillo/25 transition hover:bg-[#9c3c14] active:scale-[0.98]"
         >
           <Icono nombre="sello" className="h-6 w-6" />
-          Crear mi tarjeta gratis
+          Probalo 60 días gratis
         </a>
       </section>
 

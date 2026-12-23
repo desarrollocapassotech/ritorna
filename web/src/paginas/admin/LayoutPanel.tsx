@@ -41,6 +41,15 @@ export function LayoutPanel() {
 
   useEffect(cargar, [cargar]);
 
+  // El panel se puede instalar como app (en iPhone es necesario para recibir avisos).
+  useEffect(() => {
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = '/manifest.webmanifest';
+    document.head.appendChild(link);
+    return () => link.remove();
+  }, []);
+
   // Si una acción devuelve 401 (sesión cerrada o vencida), se muestra la pantalla de acceso.
   useEffect(() => {
     const alRechazar = (ev: PromiseRejectionEvent) => {

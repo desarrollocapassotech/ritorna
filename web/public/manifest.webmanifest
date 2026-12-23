@@ -1,0 +1,13 @@
+{
+  "name": "Ritorna · Panel",
+  "short_name": "Ritorna",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#1c1917",
+  "icons": [
+    { "src": "/marca/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/marca/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

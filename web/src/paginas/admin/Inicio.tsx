@@ -5,6 +5,8 @@ import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { usePolling } from '../../hooks/usePolling.ts';
 import { Aviso, BotonIcono, Caja, Cargando, Vacio } from '../../componentes/ui.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
+import { InvitacionAvisos } from '../../componentes/AvisosPush.tsx';
+import { alRecibirNovedad } from '../../utiles/push.ts';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 
@@ -57,6 +59,8 @@ export function Inicio() {
     void cargarResumen();
   }, [cargarPendientes, cargarResumen]);
   usePolling(sondear);
+  // Si llega un aviso push con el panel abierto, se actualiza sin esperar el sondeo.
+  useEffect(() => alRecibirNovedad(() => void Promise.all([cargarPendientes(), cargarResumen()])), [cargarPendientes, cargarResumen]);
 
   async function resolver(tipo: 'visita' | 'dispositivo', id: string, aprobar: boolean) {
     setOcupado(id);
@@ -77,6 +81,7 @@ export function Inicio() {
 
   return (
     <div className="space-y-6">
+      <InvitacionAvisos />
       <section className="grid grid-cols-3 gap-3">
         <Contador icono="clientes" valor={resumen?.clientes} texto="Clientes" />
         <Contador icono="sello" valor={resumen?.visitasMes} texto="Visitas del mes" />

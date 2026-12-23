@@ -24,6 +24,9 @@ export interface Bindings {
   SECRETO_PANEL?: string;
   /** Secreto de Cloudflare Turnstile para el alta de comercios. En producción, sin él no hay alta. */
   TURNSTILE_SECRETO?: string;
+  /** Claves VAPID (base64url) para las notificaciones push del panel. Sin ellas no se envían. */
+  VAPID_PUBLICA?: string;
+  VAPID_PRIVADA?: string;
   NOVEDADES?: Almacen;
   ASSETS?: { fetch(req: Request | URL | string): Promise<Response> };
   LIMITE_LECTURA?: Limitador;

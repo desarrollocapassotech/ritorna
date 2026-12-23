@@ -77,7 +77,8 @@ Antes de la primera vez:
    - `DATABASE_URL`: la cadena con pooling de Neon (proyecto `ritorna` → Connect → rama `produccion`, base `ritorna`).
    - `SECRETO_PANEL`: un texto largo al azar, por ejemplo la salida de `openssl rand -base64 32`.
 4. Para que los comercios se den de alta solos: en Cloudflare → Turnstile, crear un widget para `app.ritorna.com.ar` (sin `localhost`). Su sitekey va en `env.produccion.vars.TURNSTILE_SITEKEY` de `api/wrangler.jsonc` y su secreto en el secreto de GitHub `TURNSTILE_SECRETO`. Sin el secreto, `/alta` responde que no está disponible.
-5. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
+5. Avisos push del panel: correr `pnpm --filter @ritorna/api vapid` y cargar las dos líneas como secretos de GitHub `VAPID_PUBLICA` y `VAPID_PRIVADA`. Sin ellas el panel funciona igual, pero no manda avisos. No cambiarlas después: los dispositivos ya suscritos tendrían que volver a activar los avisos.
+6. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
 
 También se puede publicar desde una máquina con `wrangler login`, `wrangler secret put DATABASE_URL --env produccion`, `wrangler secret put SECRETO_PANEL --env produccion` y `pnpm --filter @ritorna/api deploy:produccion`.
 

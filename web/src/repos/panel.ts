@@ -23,6 +23,10 @@ export const panelRepo = {
   sesion: () => pedir<SesionPanel>('GET', '/panel/sesion'),
   salir: () => pedir<{ ok: true }>('POST', '/panel/salir'),
   nuevaClaveRescate: () => pedir<{ clave: string }>('POST', '/panel/rescate'),
+  pushClave: () => pedir<{ clave: string | null }>('GET', '/panel/push'),
+  pushAlta: (s: { endpoint: string; keys: { p256dh: string; auth: string } }) => pedir<{ ok: true }>('POST', '/panel/push', { cuerpo: s }),
+  pushBaja: (endpoint: string) => pedir<{ ok: true }>('POST', '/panel/push/baja', { cuerpo: { endpoint } }),
+  pushPrueba: () => pedir<{ enviados: number }>('POST', '/panel/push/prueba'),
 
   pendientes: () => pedir<PendientesPanel>('GET', '/panel/pendientes'),
   /** Solo dice cuándo entró el último pedido. No despierta la base (usa el ticket, no la sesión). */
