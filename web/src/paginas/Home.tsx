@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Navigate } from 'react-router';
 import { DIAS_PRUEBA, MARCA } from '@ritorna/shared/web';
 import { Icono, type NombreIcono } from '../componentes/iconos.tsx';
@@ -22,9 +22,9 @@ export function Home() {
     <div className="sin-movimiento-reducido overflow-x-clip bg-crema text-cafe">
       <Encabezado />
       <Portada />
-      <ComoFunciona />
+      <Reel />
       <Rubros />
-      <Ventajas />
+      <Funciones />
       <Preguntas />
       <Final contacto={contacto} />
       <footer className="flex items-center justify-center gap-2 bg-cafe pb-10 text-sm text-white/50">
@@ -214,57 +214,150 @@ function Burbuja({ className, retraso, icono, texto }: { className: string; retr
   );
 }
 
-/* ---------------- Cómo funciona ---------------- */
+/* ---------------- Video (reel con capítulos) ---------------- */
 
-function ComoFunciona() {
+const capitulos = [
+  { t: 9.2, n: '1', titulo: 'Escanean tu QR' },
+  { t: 12.6, n: '2', titulo: 'Piden su sello' },
+  { t: 17.4, n: '3', titulo: 'Ganan su premio' },
+  { t: 21, n: '♥', titulo: 'Y vuelven' },
+];
+const FIN_CAPITULOS = 25.5;
+
+function Reel() {
+  const video = useRef<HTMLVideoElement>(null);
+  const caja = useAparecer<HTMLDivElement>();
+  const [t, setT] = useState(0);
+  const [andando, setAndando] = useState(false);
+  const [mudo, setMudo] = useState(true);
+
+  // Arranca solo (mudo) cuando entra en pantalla y se frena al salir.
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !('IntersectionObserver' in window) || reducirMovimiento()) return;
+    const obs = new IntersectionObserver(([e]) => {
+      if (e?.isIntersecting) void v.play().catch(() => {});
+      else v.pause();
+    }, { threshold: 0.5 });
+    obs.observe(v);
+    return () => obs.disconnect();
+  }, []);
+
+  const alternar = () => {
+    const v = video.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+  const ir = (seg: number) => {
+    const v = video.current;
+    if (!v) return;
+    v.currentTime = seg;
+    void v.play().catch(() => {});
+  };
+  const sonido = () => {
+    const v = video.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setMudo(v.muted);
+    if (!v.muted && v.paused) void v.play().catch(() => {});
+  };
+
+  const actual = capitulos.filter((c) => t >= c.t).length - 1;
+  const dentro = t < FIN_CAPITULOS ? actual : -1;
+  const chips = useRef<HTMLDivElement>(null);
+  useCentrarActivo(chips, dentro);
+
   return (
     <section className="px-5 py-16 sm:py-24">
-      <div className="mx-auto max-w-6xl">
-        <Titulo>Así de simple</Titulo>
-        <ol className="mt-10 grid gap-5 sm:grid-cols-3">
-          <Paso n={1} titulo="Escanean el QR" texto="Desde la cámara. Nada que instalar." retraso={0}>
-            <div className="relative h-16 w-16 sm:h-20 sm:w-20">
-              <Icono nombre="qr" className="h-full w-full text-cafe" />
-              <span className="absolute inset-x-[-6px] h-1 animate-[escaneo_2.2s_ease-in-out_infinite] rounded-full bg-ladrillo shadow-[0_0_12px_2px] shadow-ladrillo/60" />
-            </div>
-          </Paso>
-          <Paso n={2} titulo="Suman sellos" texto="Uno por visita. Vos lo aprobás con un toque." retraso={0.12}>
-            <div className="flex gap-1 sm:gap-2">
-              {[0, 1, 2].map((i) => (
-                <span
-                  key={i}
-                  className="flex h-9 w-9 sm:h-12 sm:w-12 animate-[latir_2.4s_ease-in-out_infinite] items-center justify-center rounded-full bg-ladrillo text-white shadow-md shadow-ladrillo/30"
-                  style={{ animationDelay: `${i * 0.3}s` }}
-                >
-                  <Icono nombre="sello" className="h-5 w-5 sm:h-6 sm:w-6" />
-                </span>
-              ))}
-            </div>
-          </Paso>
-          <Paso n={3} titulo="Ganan su premio" texto="Y vuelven. Esa es la idea." retraso={0.24}>
-            <span className="flex h-16 w-16 sm:h-20 sm:w-20 animate-[sacudir_2.4s_ease-in-out_infinite] items-center justify-center rounded-3xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
-              <Icono nombre="premio" className="h-8 w-8 sm:h-10 sm:w-10" />
-            </span>
-          </Paso>
-        </ol>
-      </div>
-    </section>
-  );
-}
+      <div ref={caja} className="aparecer mx-auto grid max-w-5xl items-center gap-10 lg:grid-cols-[1fr_auto] lg:gap-20">
+        <div className="text-center lg:order-none lg:text-left">
+          <h2 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+            Así funciona, <span className="text-ladrillo">en 30 segundos.</span>
+          </h2>
+          <ol className="mt-8 hidden space-y-2 lg:block">
+            {capitulos.map((c, i) => {
+              const on = i === dentro;
+              const fin = capitulos[i + 1]?.t ?? FIN_CAPITULOS;
+              const avance = on ? Math.min(1, (t - c.t) / (fin - c.t)) : i < dentro ? 1 : 0;
+              return (
+                <li key={c.t}>
+                  <button
+                    onClick={() => ir(c.t)}
+                    className={`group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl px-4 py-3 text-left text-xl font-bold transition ${
+                      on ? 'bg-white shadow-md ring-1 ring-black/5' : 'text-cafe/40 hover:text-cafe/70'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base transition ${
+                        on ? 'bg-ladrillo text-white' : 'bg-cafe/8 group-hover:bg-cafe/15'
+                      }`}
+                    >
+                      {c.n}
+                    </span>
+                    {c.titulo}
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-ladrillo/60" style={{ transform: `scaleX(${avance})` }} />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
 
-function Paso({ n, titulo, texto, retraso, children }: { n: number; titulo: string; texto: string; retraso: number; children: ReactNode }) {
-  const ref = useAparecer<HTMLLIElement>();
-  return (
-    <li ref={ref} className="aparecer" style={{ '--retraso': `${retraso}s` } as CSSProperties}>
-      <div className="flex h-full items-center gap-5 rounded-[2rem] bg-white p-5 shadow-sm ring-1 ring-black/5 sm:flex-col sm:p-8 sm:text-center">
-        <div className="flex h-24 w-28 shrink-0 items-center justify-center sm:h-28 sm:w-auto">{children}</div>
-        <div>
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-cafe text-sm font-bold text-white">{n}</span>
-          <h3 className="mt-2 text-lg font-bold sm:mt-3 sm:text-xl tracking-tight">{titulo}</h3>
-          <p className="mt-1 text-cafe/60">{texto}</p>
+        <div className="relative mx-auto">
+          <div className="relative w-[16.5rem] rounded-[2.6rem] bg-cafe p-2 shadow-2xl shadow-cafe/40 sm:w-[18.5rem]">
+            <div className="relative aspect-[9/16] overflow-hidden rounded-[2.1rem] bg-cafe">
+              <video
+                ref={video}
+                src="/ritorna-reel.mp4#t=0.1"
+                className="h-full w-full cursor-pointer object-cover"
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                onClick={alternar}
+                onPlay={() => setAndando(true)}
+                onPause={() => setAndando(false)}
+                onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+                aria-label="Video: cómo funciona Ritorna"
+              />
+              {!andando && (
+                <button
+                  onClick={alternar}
+                  aria-label="Reproducir"
+                  className="absolute inset-0 m-auto flex h-20 w-20 items-center justify-center rounded-full bg-white/90 text-ladrillo shadow-xl transition hover:scale-105"
+                >
+                  <Icono nombre="play" className="ml-1 h-8 w-8" />
+                </button>
+              )}
+              <button
+                onClick={sonido}
+                aria-label={mudo ? 'Activar sonido' : 'Silenciar'}
+                className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/70"
+              >
+                <Icono nombre={mudo ? 'silencio' : 'sonido'} className="h-4 w-4" />
+                {mudo && 'Sonido'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* En el celular: capítulos como chips debajo del video */}
+        <div ref={chips} className="-mx-5 flex min-w-0 gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:hidden">
+          {capitulos.map((c, i) => (
+            <button
+              key={c.t}
+              onClick={() => ir(c.t)}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold whitespace-nowrap transition ${
+                i === dentro ? 'bg-ladrillo text-white shadow-md shadow-ladrillo/30' : 'bg-white text-cafe/70 shadow-sm ring-1 ring-black/5'
+              }`}
+            >
+              {c.n} · {c.titulo}
+            </button>
+          ))}
         </div>
       </div>
-    </li>
+    </section>
   );
 }
 
@@ -288,42 +381,314 @@ function Rubros() {
   );
 }
 
-/* ---------------- Ventajas ---------------- */
+/* ---------------- Funciones (demo que se puede tocar) ---------------- */
 
-const ventajas: { icono: NombreIcono; titulo: string; texto: string }[] = [
-  { icono: 'celular', titulo: 'Sin app', texto: 'Funciona en cualquier celular.' },
-  { icono: 'whatsapp', titulo: 'Los traés de vuelta', texto: 'Recordatorio por WhatsApp a quien hace rato no viene.' },
-  { icono: 'campana', titulo: 'Te avisa', texto: 'Cada pedido de sello te llega al instante.' },
-  { icono: 'premio', titulo: 'Premios a tu medida', texto: 'Uno final y hasta dos en el camino.' },
+type Escena = 'qr' | 'aviso' | 'premios' | 'whatsapp';
+
+const funciones: { id: Escena; titulo: string; bajada: string }[] = [
+  { id: 'qr', titulo: 'Sin app', bajada: 'Escanean con la cámara y la tarjeta se abre sola.' },
+  { id: 'aviso', titulo: 'Vos aprobás', bajada: 'Cada pedido de sello te llega al celular.' },
+  { id: 'premios', titulo: 'Tus reglas', bajada: 'Elegí el premio y cuántos sellos hacen falta.' },
+  { id: 'whatsapp', titulo: 'Vuelven', bajada: 'Un mensaje a quien hace rato no viene.' },
 ];
 
-function Ventajas() {
+const DURACION = 7000;
+
+function Funciones() {
+  const [activa, setActiva] = useState(0);
+  const [manual, setManual] = useState(false);
+  const ref = useAparecer<HTMLDivElement>();
+
+  useEffect(() => {
+    if (manual || reducirMovimiento()) return;
+    const t = setTimeout(() => setActiva((a) => (a + 1) % funciones.length), DURACION);
+    return () => clearTimeout(t);
+  }, [activa, manual]);
+
+  const tabs = useRef<HTMLDivElement>(null);
+  useCentrarActivo(tabs, activa);
+
+  const f = funciones[activa]!;
+  const elegir = (i: number) => {
+    setActiva(i);
+    setManual(true);
+  };
+
   return (
     <section className="px-5 py-16 sm:py-24">
-      <div className="mx-auto max-w-6xl">
-        <Titulo>Todo lo que necesitás, nada más</Titulo>
-        <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-          {ventajas.map((v, i) => (
-            <Ventaja key={v.titulo} {...v} retraso={i * 0.08} />
-          ))}
-        </ul>
+      <div ref={ref} className="aparecer mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[1fr_1.15fr] lg:gap-16">
+        <div className="min-w-0">
+          <p className="text-center text-sm font-semibold tracking-widest text-ladrillo uppercase lg:text-left">Tocá y probalo</p>
+          <div ref={tabs} role="tablist" className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+            {funciones.map((x, i) => {
+              const on = i === activa;
+              return (
+                <button
+                  key={x.id}
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => elegir(i)}
+                  className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold whitespace-nowrap transition lg:rounded-none lg:bg-transparent lg:px-0 lg:py-2 lg:text-left lg:text-6xl lg:tracking-tight lg:shadow-none lg:ring-0 ${
+                    on ? 'bg-cafe text-white lg:text-cafe' : 'bg-white text-cafe/70 shadow-sm ring-1 ring-black/5 lg:text-cafe/15 lg:hover:text-cafe/40'
+                  }`}
+                >
+                  {x.titulo}
+                  {on && <span className="mt-2 hidden max-w-sm text-lg font-normal tracking-normal text-cafe/60 lg:block">{x.bajada}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-center text-cafe/60 lg:hidden">{f.bajada}</p>
+        </div>
+
+        <div className="relative mx-auto h-[27rem] w-full max-w-md overflow-hidden rounded-[2.5rem] bg-cafe shadow-2xl shadow-cafe/30 sm:h-[30rem]">
+          <div key={f.id} className="absolute inset-0 animate-[subir_0.5s_cubic-bezier(0.2,0.8,0.2,1)_both]">
+            {f.id === 'qr' && <EscenaQr />}
+            {f.id === 'aviso' && <EscenaAviso />}
+            {f.id === 'premios' && <EscenaPremios />}
+            {f.id === 'whatsapp' && <EscenaWhatsapp />}
+          </div>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
+            <span
+              key={`${f.id}-${manual}`}
+              className="block h-full origin-left bg-ladrillo"
+              style={{ animation: manual ? 'none' : `llenar ${DURACION}ms linear both` }}
+            />
+          </span>
+        </div>
       </div>
     </section>
   );
 }
 
-function Ventaja({ icono, titulo, texto, retraso }: { icono: NombreIcono; titulo: string; texto: string; retraso: number }) {
-  const ref = useAparecer<HTMLLIElement>();
+/** Pasa por las fases solo; tocar adelanta. */
+function useFases(tiempos: number[]) {
+  const [fase, setFase] = useState(0);
+  useEffect(() => {
+    if (fase >= tiempos.length) return;
+    const t = setTimeout(() => setFase((x) => Math.max(x, fase + 1)), tiempos[fase]);
+    return () => clearTimeout(t);
+  }, [fase, tiempos]);
+  return [fase, setFase] as const;
+}
+
+const FASES_QR = [1500, 1800];
+
+function EscenaQr() {
+  const [fase, setFase] = useFases(FASES_QR);
   return (
-    <li ref={ref} className="aparecer" style={{ '--retraso': `${retraso}s` } as CSSProperties}>
-      <div className="group h-full rounded-[1.75rem] bg-white p-5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-lg sm:p-6">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ladrillo/12 text-ladrillo-oscuro transition group-hover:scale-110 group-hover:rotate-6">
-          <Icono nombre={icono} className="h-6 w-6" />
+    <div className="flex h-full flex-col items-center justify-center gap-6 p-8">
+      {fase < 2 ? (
+        <>
+          <div className="relative flex h-48 w-48 items-center justify-center">
+            {['top-0 left-0 border-t-4 border-l-4', 'top-0 right-0 border-t-4 border-r-4', 'bottom-0 left-0 border-b-4 border-l-4', 'right-0 bottom-0 border-r-4 border-b-4'].map((c) => (
+              <span key={c} className={`absolute h-10 w-10 rounded-md border-white/80 ${c}`} />
+            ))}
+            <Icono nombre="qr" className={`h-28 w-28 text-white transition duration-500 ${fase === 1 ? 'scale-90 opacity-60' : ''}`} />
+            {fase === 0 && (
+              <span className="absolute inset-x-4 h-1 animate-[escaneo_1.5s_ease-in-out_infinite] rounded-full bg-ladrillo shadow-[0_0_14px_3px] shadow-ladrillo/70" />
+            )}
+          </div>
+          <button
+            onClick={() => setFase(2)}
+            className={`flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-cafe shadow-xl transition duration-300 ${
+              fase === 1 ? 'animate-[sellar_0.45s_both]' : 'pointer-events-none opacity-0'
+            }`}
+          >
+            <LogoRitorna variante="r" className="h-6" />
+            <span>
+              <span className="block text-sm font-bold">Barbería Don Juan</span>
+              <span className="block text-xs text-cafe/60">Tocá para abrir tu tarjeta</span>
+            </span>
+          </button>
+          <p className="text-sm text-white/50">{fase === 0 ? 'Apuntando la cámara…' : '¡Listo! Sin descargar nada.'}</p>
+        </>
+      ) : (
+        <div className="w-full max-w-xs animate-[sellar_0.5s_both] overflow-hidden rounded-3xl bg-stone-50 shadow-xl">
+          <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-5 py-5 text-white">
+            <p className="text-xs text-white/75">Barbería</p>
+            <p className="text-lg font-bold">Don Juan</p>
+          </div>
+          <div className="space-y-3 p-5">
+            <p className="font-bold">¡Hola! ¿Cómo te llamás?</p>
+            <p className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-black/10">
+              Ana<span className="ml-0.5 inline-block h-4 w-0.5 animate-[latir_1s_steps(2)_infinite] bg-ladrillo align-middle" />
+            </p>
+            <p className="rounded-xl bg-ladrillo py-2.5 text-center font-bold text-white">Crear mi tarjeta</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const FASES_AVISO = [700, 3200];
+
+function EscenaAviso() {
+  const [fase, setFase] = useFases(FASES_AVISO);
+  const aprobado = fase >= 2;
+  return (
+    <div className="flex h-full flex-col items-center bg-gradient-to-b from-cafe to-[#5a3a2c] px-5 pt-12 text-white">
+      <p className="text-7xl font-extralight tabular-nums">18:42</p>
+      <p className="mt-1 text-sm text-white/60">martes 23</p>
+      {fase >= 1 && (
+        <div className="mt-10 w-full animate-[deslizar_0.6s_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-3xl bg-white/90 p-4 text-cafe shadow-2xl backdrop-blur">
+          <div className="flex items-center gap-2 text-xs text-cafe/50">
+            <LogoRitorna variante="r" className="h-4" />
+            Ritorna · ahora
+          </div>
+          {aprobado ? (
+            <div className="mt-3 flex animate-[sellar_0.45s_both] items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-white">
+                <Icono nombre="check" className="h-5 w-5" />
+              </span>
+              <p>
+                <span className="block font-bold">Sello sumado</span>
+                <span className="text-sm text-cafe/60">Ana ya tiene 5 de 8</span>
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="mt-2 font-bold">Pedido de sello</p>
+              <p className="text-sm text-cafe/70">Ana pidió su sello</p>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button className="rounded-xl bg-stone-200/80 py-2.5 text-sm font-semibold">Rechazar</button>
+                <button onClick={() => setFase(2)} className="relative rounded-xl bg-ladrillo py-2.5 text-sm font-bold text-white">
+                  <span className="absolute inset-0 animate-ping rounded-xl bg-ladrillo/50" />
+                  <span className="relative">Aprobar</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EscenaPremios() {
+  const [meta, setMeta] = useState(8);
+  const [premio, setPremio] = useState('Corte gratis');
+  const [parcial, setParcial] = useState(true);
+  const mitad = Math.ceil(meta / 2);
+  return (
+    <div className="flex h-full flex-col justify-center gap-5 bg-crema p-6 sm:p-8">
+      <label className="block">
+        <span className="text-xs font-semibold tracking-wider text-cafe/50 uppercase">Premio</span>
+        <input
+          value={premio}
+          maxLength={28}
+          onChange={(e) => setPremio(e.target.value)}
+          className="mt-1 w-full rounded-xl bg-white px-3 py-2.5 text-lg font-bold ring-1 ring-black/10 outline-none focus:ring-2 focus:ring-ladrillo"
+        />
+      </label>
+      <label className="block">
+        <span className="flex justify-between text-xs font-semibold tracking-wider text-cafe/50 uppercase">
+          Sellos <span className="text-base text-cafe tabular-nums">{meta}</span>
         </span>
-        <h3 className="mt-4 text-lg leading-tight font-bold tracking-tight">{titulo}</h3>
-        <p className="mt-1 text-sm text-cafe/60">{texto}</p>
+        <input type="range" min={4} max={12} value={meta} onChange={(e) => setMeta(Number(e.target.value))} className="mt-2 w-full accent-ladrillo" />
+      </label>
+      <div className="grid grid-cols-6 gap-2">
+        {Array.from({ length: meta }, (_, i) => {
+          const final = i === meta - 1;
+          const medio = parcial && i === mitad - 1 && !final;
+          return (
+            <span
+              key={`${meta}-${i}`}
+              className={`flex aspect-square animate-[sellar_0.35s_both] items-center justify-center rounded-full ${
+                final ? 'bg-ladrillo text-white' : medio ? 'bg-amber-400 text-white' : 'border-2 border-dashed border-cafe/20 text-xs text-cafe/30'
+              }`}
+              style={{ animationDelay: `${i * 0.03}s` }}
+            >
+              {final || medio ? <Icono nombre="premio" className="h-4 w-4" /> : i + 1}
+            </span>
+          );
+        })}
       </div>
-    </li>
+      <button
+        onClick={() => setParcial((p) => !p)}
+        className="flex items-center justify-between rounded-xl bg-white px-3 py-2.5 text-left text-sm ring-1 ring-black/10"
+      >
+        <span>
+          Premio en el camino <span className="text-cafe/50">(sello {mitad})</span>
+        </span>
+        <span className={`flex h-6 w-11 items-center rounded-full p-0.5 transition ${parcial ? 'bg-ladrillo' : 'bg-stone-300'}`}>
+          <span className={`h-5 w-5 rounded-full bg-white shadow transition ${parcial ? 'translate-x-5' : ''}`} />
+        </span>
+      </button>
+      <p className="text-center text-sm text-cafe/60">
+        A los {meta} sellos: <span className="font-bold text-ladrillo-oscuro">{premio.trim() || 'tu premio'}</span>
+      </p>
+    </div>
+  );
+}
+
+const MENSAJE = '¡Hola Ana! Hace 30 días que no pasás por Barbería Don Juan 💈 Te faltan 2 sellos para tu corte gratis.';
+
+function EscenaWhatsapp() {
+  const [n, setN] = useState(() => (reducirMovimiento() ? MENSAJE.length : 0));
+  const [vuelta, setVuelta] = useState(0);
+  const [fase, setFase] = useState(0);
+  const listo = n >= MENSAJE.length;
+
+  useEffect(() => {
+    if (listo) return;
+    const t = setTimeout(() => setN((x) => x + 2), 28);
+    return () => clearTimeout(t);
+  }, [n, listo]);
+  useEffect(() => {
+    if (!listo) return;
+    const t1 = setTimeout(() => setFase(1), 700);
+    const t2 = setTimeout(() => setFase(2), 2300);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [listo, vuelta]);
+
+  const repetir = () => {
+    setN(0);
+    setFase(0);
+    setVuelta((v) => v + 1);
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-[#efe6da]">
+      <div className="flex items-center gap-3 bg-[#1f6b5c] px-4 pt-5 pb-3 text-white">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 font-bold">A</span>
+        <div>
+          <p className="font-semibold">Ana</p>
+          <p className="text-xs text-white/70">{fase === 1 ? 'escribiendo…' : 'en línea'}</p>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col justify-end gap-2 p-4 text-[15px] leading-snug">
+        <p className="max-w-[85%] self-end rounded-2xl rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-cafe shadow-sm">
+          {MENSAJE.slice(0, n)}
+          {!listo && <span className="ml-0.5 inline-block h-4 w-0.5 bg-cafe/60 align-middle" />}
+          {listo && <span className="ml-2 text-xs text-[#53bdeb]">✓✓</span>}
+        </p>
+        {fase === 1 && (
+          <p className="flex gap-1 self-start rounded-2xl rounded-tl-sm bg-white px-4 py-3 shadow-sm">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-cafe/40" style={{ animationDelay: `${i * 0.15}s` }} />
+            ))}
+          </p>
+        )}
+        {fase === 2 && (
+          <p className="max-w-[85%] animate-[sellar_0.4s_both] self-start rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-cafe shadow-sm">¡Uh, cierto! Paso el sábado 🙌</p>
+        )}
+      </div>
+      <div className="flex justify-center pb-5">
+        <button
+          onClick={repetir}
+          disabled={!listo || fase < 2}
+          className="flex items-center gap-2 rounded-full bg-[#1f6b5c] px-4 py-2 text-sm font-semibold text-white transition disabled:opacity-0"
+        >
+          <Icono nombre="whatsapp" className="h-4 w-4" />
+          Mandar de nuevo
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -404,6 +769,17 @@ function Titulo({ children }: { children: ReactNode }) {
       {children}
     </h2>
   );
+}
+
+/** En una fila de chips con scroll horizontal, deja a la vista el chip activo (sin mover la página). */
+function useCentrarActivo(fila: RefObject<HTMLElement | null>, indice: number) {
+  useEffect(() => {
+    const f = fila.current;
+    const chip = f?.children[indice] as HTMLElement | undefined;
+    if (!f || !chip || f.scrollWidth <= f.clientWidth) return;
+    const desde = chip.getBoundingClientRect().left - f.getBoundingClientRect().left;
+    f.scrollTo({ left: f.scrollLeft + desde - (f.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' });
+  }, [fila, indice]);
 }
 
 /** Marca el elemento con data-visible cuando entra en pantalla (una sola vez). */

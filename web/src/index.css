@@ -139,3 +139,18 @@
     background: white;
   }
 }
+
+/* Barra de avance de la demo de funciones. */
+@keyframes llenar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Notificación que entra desde arriba. */
+@keyframes deslizar {
+  from {
+    transform: translateY(-140%);
+    opacity: 0;
+  }
+}
