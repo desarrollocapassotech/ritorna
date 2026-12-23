@@ -107,6 +107,8 @@ export interface SesionActiva {
   comercioId: string;
   /** true si se renovó y hay que reenviar la cookie con el nuevo vencimiento. */
   renovar: boolean;
+  /** Comercio suspendido: solo puede ver el aviso para actualizar la suscripción. */
+  suspendido: boolean;
 }
 
 export async function validarSesion(db: Db, reloj: Reloj, token: string | undefined): Promise<SesionActiva> {
@@ -115,7 +117,7 @@ export async function validarSesion(db: Db, reloj: Reloj, token: string | undefi
   const s = await accesos.buscarSesion(db, await hashToken(token), ahora);
   if (!s) throw new ErrorDominio('no_autorizado', 'Pedí un nuevo link de acceso');
   const renovar = fecha.getTime() - Date.parse(s.ultimoUsoEn) > 86_400_000;
-  return { sesionId: s.sesionId, comercioId: s.comercioId, renovar };
+  return { sesionId: s.sesionId, comercioId: s.comercioId, renovar, suspendido: !s.activo };
 }
 
 export async function renovarSesion(db: Db, reloj: Reloj, sesionId: string): Promise<boolean> {

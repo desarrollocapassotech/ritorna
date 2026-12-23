@@ -50,14 +50,14 @@ export async function marcarSuscripto(db: Db, comercioId: string, suscripto: boo
   return r.length > 0;
 }
 
-/** Activa o suspende (activar a mano también saca de pendiente). Al suspender se cierran sus sesiones. */
-export async function cambiarActivo(db: Db, comercioId: string, activo: boolean, ahora: string): Promise<boolean> {
+/**
+ * Activa o suspende (activar a mano también saca de pendiente). Las sesiones siguen abiertas:
+ * suspendido, el panel solo le muestra el aviso para actualizar la suscripción.
+ */
+export async function cambiarActivo(db: Db, comercioId: string, activo: boolean): Promise<boolean> {
   const r = await filas<{ id: string }>(
     db,
     sql`update comercio set activo = ${activo}, pendiente = pendiente and not ${activo} where id = ${comercioId} returning id`,
   );
-  if (r.length === 0) return false;
-  if (!activo)
-    await db.execute(sql`update sesion_comercio set revocada_en = ${ahora} where comercio_id = ${comercioId} and revocada_en is null`);
-  return true;
+  return r.length > 0;
 }

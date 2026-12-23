@@ -194,7 +194,8 @@ describe('API de Ritorna', () => {
     const cookie = await entrar(link);
     expect((await http('GET', '/api/panel/pendientes', { cookie })).status).toBe(200);
     await db.execute(sql`update comercio set activo = false where id = ${comercioId}`);
-    expect((await http('GET', '/api/panel/pendientes', { cookie })).status).toBe(401);
+    // Inactivo: la sesión sigue, pero el panel queda bloqueado
+    expect((await http('GET', '/api/panel/pendientes', { cookie })).status).toBe(403);
     expect((await http('GET', '/api/publico/comercios/pelu')).status).toBe(404);
   });
 
@@ -381,6 +382,15 @@ describe('API de Ritorna', () => {
     expect((await entrar('3434123456', 'peine-nuevo-1')).status).toBe(200);
     // No se puede pasar a un WhatsApp que ya usa otro comercio
     expect((await cambiar({ telefono: '11 1234-5678', contrasena: 'peine-nuevo-1', actual: 'peine-nuevo-1' })).status).toBe(409);
+
+    // Suspendido: puede entrar, y el panel solo le muestra el aviso de suscripción
+    await db.execute(sql`update comercio set activo = false where slug = 'barberia-don-juan'`);
+    const suspendido = await entrar('3434123456', 'peine-nuevo-1');
+    expect(suspendido.status).toBe(200);
+    const c2 = cookieDe(suspendido.setCookie);
+    expect((await http('GET', '/api/panel/sesion', { cookie: c2 })).json.suspendido).toBe(true);
+    expect((await http('GET', '/api/panel/pendientes', { cookie: c2 })).status).toBe(403);
+    expect((await http('POST', '/api/panel/salir', { cookie: c2 })).status).toBe(200);
   });
 
   it('tras 5 contraseñas mal seguidas bloquea ese WhatsApp 15 minutos', async () => {
@@ -507,9 +517,16 @@ describe('API de Ritorna', () => {
     const cookieNueva = await entrar(link.json.link);
     expect((await http('GET', '/api/panel/sesion', { cookie: cookieNueva })).status).toBe(200);
 
-    // Suspender: cierra sus sesiones y no se le puede mandar link
+    // Suspender: sigue entrando, pero solo ve su sesión (marcada como suspendida); todo lo demás, bloqueado
     expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { activo: false } })).status).toBe(200);
-    expect((await http('GET', '/api/panel/sesion', { cookie: cookieNueva })).status).toBe(401);
+    const suspendida = await http('GET', '/api/panel/sesion', { cookie: cookieNueva });
+    expect(suspendida.status).toBe(200);
+    expect(suspendida.json.suspendido).toBe(true);
+    for (const ruta of ['/api/panel/pendientes', '/api/panel/clientes', '/api/panel/configuracion']) {
+      const r = await http('GET', ruta, { cookie: cookieNueva });
+      expect([ruta, r.status, r.json.error]).toEqual([ruta, 403, 'suspendido']);
+    }
+    expect((await http('PUT', '/api/panel/acceso', { cookie: cookieNueva, cuerpo: { telefono: '3434123456', contrasena: 'una-clave-larga' } })).status).toBe(403);
     expect((await admin('POST', `/api/gestion/comercios/${id}/link`, { cookie })).status).toBe(409);
     expect((await http('GET', '/api/publico/comercios/pelu')).status).toBe(404);
     // Reactivar

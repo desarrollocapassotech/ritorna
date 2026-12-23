@@ -72,27 +72,9 @@ export function CuentaPendiente({
   const aviso = WHATSAPP_CONTACTO
     ? `https://wa.me/${WHATSAPP_CONTACTO}?text=${encodeURIComponent(`¡Hola! Ya me suscribí a Ritorna${nombre ? `. Mi comercio es ${nombre}` : ''}.`)}`
     : '';
-  const circulos = Math.min(Math.max(meta, 4), 10);
-
   return (
     <div className="space-y-6">
-      {/* Su tarjeta, con el sello de goma encima */}
-      <div className="relative mx-auto w-full max-w-[16rem]">
-        <div className="overflow-hidden rounded-3xl bg-stone-50 shadow-xl ring-1 ring-black/5">
-          <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-4 py-3 text-white">
-            <p className="truncate font-bold">{nombre || 'Tu comercio'}</p>
-            <p className="truncate text-xs text-white/75">{premio ? `${meta} sellos → ${premio}` : 'Tu tarjeta de sellos'}</p>
-          </div>
-          <div className="grid grid-cols-5 gap-1.5 p-4">
-            {Array.from({ length: circulos }, (_, i) => (
-              <span key={i} className="aspect-square rounded-full border-2 border-dashed border-stone-300" />
-            ))}
-          </div>
-        </div>
-        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/4 -rotate-12 animate-[sellar_0.5s_0.3s_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-lg border-[3px] border-ladrillo-oscuro/80 bg-white/70 px-2.5 py-0.5 text-lg font-black tracking-widest whitespace-nowrap text-ladrillo-oscuro/90 uppercase backdrop-blur-[1px]">
-          Falta activar
-        </span>
-      </div>
+      <TarjetaSellada titulo={nombre || 'Tu comercio'} bajada={premio ? `${meta} sellos → ${premio}` : 'Tu tarjeta de sellos'} meta={meta} sello="Falta activar" />
 
       <h1 className="text-center text-xl font-bold tracking-tight">
         {nombre ? 'Tu tarjeta está lista.' : 'Tu cuenta está lista.'}
@@ -135,5 +117,76 @@ export function CuentaPendiente({
         </a>
       )}
     </div>
+  );
+}
+
+/** La tarjeta del comercio con un sello de goma encima (falta activar, suspendida). */
+function TarjetaSellada({ titulo, bajada, meta, sello }: { titulo: string; bajada: string; meta: number; sello: string }) {
+  const circulos = Math.min(Math.max(meta, 4), 10);
+  return (
+    <div className="relative mx-auto w-full max-w-[16rem]">
+      <div className="overflow-hidden rounded-3xl bg-stone-50 shadow-xl ring-1 ring-black/5">
+        <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-4 py-3 text-white">
+          <p className="truncate font-bold">{titulo}</p>
+          <p className="truncate text-xs text-white/75">{bajada}</p>
+        </div>
+        <div className="grid grid-cols-5 gap-1.5 p-4">
+          {Array.from({ length: circulos }, (_, i) => (
+            <span key={i} className="aspect-square rounded-full border-2 border-dashed border-stone-300" />
+          ))}
+        </div>
+      </div>
+      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/4 -rotate-12 animate-[sellar_0.5s_0.3s_cubic-bezier(0.2,0.8,0.2,1)_both] rounded-lg border-[3px] border-ladrillo-oscuro/80 bg-white/70 px-2.5 py-0.5 text-lg font-black tracking-widest whitespace-nowrap text-ladrillo-oscuro/90 uppercase backdrop-blur-[1px]">
+        {sello}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Comercio suspendido: entra, pero el panel muestra solo esto. Actualizar la suscripción
+ * o avisar el pago por WhatsApp; lo reactiva el dueño de Ritorna desde el admin.
+ */
+export function CuentaSuspendida({ sesion, alSalir }: { sesion: SesionPanel; alSalir: () => void }) {
+  const { comercio, programa } = sesion;
+  const informar = WHATSAPP_CONTACTO
+    ? `https://wa.me/${WHATSAPP_CONTACTO}?text=${encodeURIComponent(`¡Hola! Ya pagué la suscripción de Ritorna. Mi comercio es ${comercio.nombre}.`)}`
+    : '';
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6 py-6">
+      <TarjetaSellada titulo={comercio.nombre} bajada={`${programa.metaSellos} sellos → ${programa.premio}`} meta={programa.metaSellos} sello="Suspendida" />
+      <h1 className="text-center text-xl font-bold tracking-tight">
+        Tu tarjeta está en pausa.
+        <br />
+        <span className="text-stone-500">Actualizá tu suscripción para seguir.</span>
+      </h1>
+      <div className="space-y-3">
+        {URL_SUSCRIPCION && (
+          <a
+            href={URL_SUSCRIPCION}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#009ee3] px-5 text-lg font-bold text-white shadow-lg shadow-sky-500/25 transition hover:bg-[#008ccb]"
+          >
+            Actualizar suscripción
+            <Icono nombre="flecha" className="h-5 w-5" />
+          </a>
+        )}
+        {informar && (
+          <a
+            href={informar}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 font-bold text-tinta shadow-sm ring-1 ring-black/10 transition hover:bg-stone-50"
+          >
+            <Icono nombre="whatsapp" className="h-5 w-5 text-[#1f9d55]" />
+            Informar pago por WhatsApp
+          </a>
+        )}
+      </div>
+      <button type="button" onClick={alSalir} className="mx-auto text-sm text-stone-400 underline">
+        Salir
+      </button>
+    </main>
   );
 }

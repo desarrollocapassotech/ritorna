@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 import type { SesionPanel } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
-import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
+import { ErrorHttp, EVENTO_SUSPENDIDO, mensajeDeError } from '../../repos/http.ts';
 import { useSinIndexar } from '../../componentes/SinIndexar.tsx';
 import { Aviso, Boton, Cargando, conMarca, LogoRitorna } from '../../componentes/ui.tsx';
 import { ContextoPanel } from './contexto.ts';
+import { CuentaSuspendida } from '../../componentes/Suscripcion.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 
 const secciones: { a: string; texto: string; icono: NombreIcono; fin?: boolean }[] = [
@@ -56,8 +57,13 @@ export function LayoutPanel() {
       if (ev.reason instanceof ErrorHttp && ev.reason.status === 401) setEstado('sin_sesion');
     };
     window.addEventListener('unhandledrejection', alRechazar);
-    return () => window.removeEventListener('unhandledrejection', alRechazar);
-  }, []);
+    // Si lo suspendieron con el panel abierto, se recarga la sesión y queda solo el aviso.
+    window.addEventListener(EVENTO_SUSPENDIDO, cargar);
+    return () => {
+      window.removeEventListener('unhandledrejection', alRechazar);
+      window.removeEventListener(EVENTO_SUSPENDIDO, cargar);
+    };
+  }, [cargar]);
 
   if (estado === 'cargando') return <Cargando />;
   if (estado === 'sin_sesion')
@@ -83,6 +89,14 @@ export function LayoutPanel() {
           Reintentar
         </Boton>
       </main>
+    );
+
+  if (sesion.suspendido)
+    return (
+      <CuentaSuspendida
+        sesion={sesion}
+        alSalir={() => void panelRepo.salir().finally(() => setEstado('sin_sesion'))}
+      />
     );
 
   return (

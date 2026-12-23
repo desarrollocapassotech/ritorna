@@ -59,6 +59,8 @@ export interface SesionPanel {
   acceso: { telefono: string } | null;
   /** Prueba gratis: hasta cuándo, y si ya está suscripto (entonces no se le muestra nada). */
   suscripcion: { pruebaHasta: string; suscripto: boolean };
+  /** Suspendido: el panel muestra solo la pantalla para actualizar la suscripción. */
+  suspendido: boolean;
 }
 
 export interface VisitaPendiente {

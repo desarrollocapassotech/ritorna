@@ -237,7 +237,7 @@ export function DetalleComercio() {
       <Modal abierto={confirmarSuspension} alCerrar={() => setConfirmarSuspension(false)} titulo={<h2 className="text-lg font-semibold">¿Suspender {c.nombre}?</h2>}>
         <div className="space-y-4">
           <p className="text-sm text-stone-600">
-            Se cierran sus sesiones, no puede entrar al panel y su tarjeta deja de funcionar para los clientes. No se borra nada: lo podés reactivar cuando quieras.
+            Puede entrar, pero en el panel solo ve un aviso para actualizar la suscripción, y su tarjeta deja de funcionar para los clientes. No se borra nada: lo podés reactivar cuando quieras.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <Boton variante="claro" onClick={() => setConfirmarSuspension(false)}>

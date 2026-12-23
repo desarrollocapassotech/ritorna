@@ -34,6 +34,8 @@ export interface SesionValida {
   sesionId: string;
   comercioId: string;
   ultimoUsoEn: string;
+  /** false si el comercio está suspendido: la sesión sirve solo para ver el aviso de suscripción. */
+  activo: boolean;
 }
 
 /** Cierra la sesión de ese token, solo si es del comercio indicado. */
@@ -44,13 +46,13 @@ export async function revocarPorToken(db: Db, comercioId: string, tokenHash: str
   );
 }
 
-/** Sesión vigente, no revocada y de un comercio activo. */
+/** Sesión vigente y no revocada (también de comercios suspendidos: el panel decide qué les deja ver). */
 export async function buscarSesion(db: Db, tokenHash: string, ahora: string): Promise<SesionValida | null> {
   const r = await filas<SesionValida>(
     db,
-    sql`select s.id as "sesionId", s.comercio_id as "comercioId", ${iso('s.ultimo_uso_en')} as "ultimoUsoEn"
+    sql`select s.id as "sesionId", s.comercio_id as "comercioId", ${iso('s.ultimo_uso_en')} as "ultimoUsoEn", c.activo
         from sesion_comercio s join comercio c on c.id = s.comercio_id
-        where s.token_hash = ${tokenHash} and s.revocada_en is null and s.vence_en > ${ahora} and c.activo`,
+        where s.token_hash = ${tokenHash} and s.revocada_en is null and s.vence_en > ${ahora}`,
   );
   return r[0] ?? null;
 }
@@ -106,7 +108,7 @@ export async function crearSesion(
   );
 }
 
-/** Datos para validar la entrada con WhatsApp + contraseña (comercios activos o pendientes de suscripción). */
+/** Datos para validar la entrada con WhatsApp + contraseña (también pendientes y suspendidos). */
 export async function buscarPorTelefono(
   db: Db,
   telefono: string,
@@ -115,7 +117,7 @@ export async function buscarPorTelefono(
   const r = await filas<{ id: string; claveHash: string | null; bloqueado: boolean; pendiente: boolean }>(
     db,
     sql`select id, clave_hash as "claveHash", coalesce(bloqueado_hasta > ${ahora}, false) as bloqueado, pendiente
-        from comercio where telefono = ${telefono} and (activo or pendiente)`,
+        from comercio where telefono = ${telefono}`,
   );
   return r[0] ?? null;
 }

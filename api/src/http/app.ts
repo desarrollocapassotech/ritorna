@@ -49,6 +49,7 @@ const ESTADO_HTTP: Record<CodigoError, 400 | 401 | 403 | 404 | 409 | 429> = {
   insuficiente: 409,
   limite: 429,
   pendiente: 403,
+  suspendido: 403,
 };
 
 export interface Dependencias {
@@ -283,6 +284,10 @@ export function crearApp(dep: Dependencias = {}) {
       throw e;
     }
     c.set('sesion', s);
+    // Suspendido: entra, pero solo ve su sesión (con el aviso) y puede salir. Todo lo demás, bloqueado.
+    const ruta = c.req.path.replace(/^\/api\/panel/, '');
+    if (s.suspendido && ruta !== '/sesion' && ruta !== '/salir')
+      throw new ErrorDominio('suspendido', 'Tu cuenta está suspendida. Actualizá tu suscripción para seguir usando Ritorna.');
     if (s.renovar) {
       // Renueva uso y vencimiento como máximo una vez por día.
       await acceso.renovarSesion(c.var.db, c.var.reloj, s.sesionId);
@@ -317,6 +322,7 @@ export function crearApp(dep: Dependencias = {}) {
       urlPublica: c.env.URL_PUBLICA,
       acceso: datosAcceso,
       suscripcion,
+      suspendido: c.var.sesion.suspendido,
     };
     return c.json(r);
   });
@@ -481,7 +487,7 @@ export function crearApp(dep: Dependencias = {}) {
     c.json({ link: await gestion.linkDeEntrada(c.var.db, c.var.reloj, idParam(c, 'id'), c.env.URL_PUBLICA) }, 201),
   );
   gestionApi.post('/comercios/:id/estado', async (c) => {
-    await gestion.cambiarEstado(c.var.db, c.var.reloj, idParam(c, 'id'), await leer(c, estadoComercioSchema));
+    await gestion.cambiarEstado(c.var.db, idParam(c, 'id'), await leer(c, estadoComercioSchema));
     return c.json({ ok: true });
   });
 
