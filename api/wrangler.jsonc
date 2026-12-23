@@ -51,7 +51,7 @@
         "URL_SITIO": "https://ritorna.com.ar",
         "WHATSAPP_CONTACTO": "5493435332132",
         // Sitekey del widget de Turnstile de producción (pública). Su secreto va en TURNSTILE_SECRETO.
-        "TURNSTILE_SITEKEY": ""
+        "TURNSTILE_SITEKEY": "0x4AAAAAAG-fmo_CF2a4vqA4"
       },
       "secrets": { "required": ["DATABASE_URL", "SECRETO_PANEL"] },
       "kv_namespaces": [{ "binding": "NOVEDADES" }],
