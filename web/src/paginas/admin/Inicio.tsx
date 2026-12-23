@@ -29,7 +29,8 @@ export function Inicio() {
 
   const sondear = useCallback(async () => {
     const { ticket, visto } = sondeo.current;
-    if (!ticket) return cargarPendientes();
+    // Sin ticket no se sondea: pedir la lista cada 15 s mantendría la base despierta. Queda el botón Actualizar.
+    if (!ticket) return;
     try {
       const { ultima } = await panelRepo.novedades(ticket);
       if (ultima > visto) await Promise.all([cargarPendientes(), cargarResumen()]);

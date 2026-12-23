@@ -89,6 +89,9 @@ export function crearApp(dep: Dependencias = {}) {
     await next();
   });
 
+  // Para monitores: responde sin tocar la base. Nunca apuntar un monitor a un endpoint que la consulte.
+  api.get('/salud', (c) => c.json({ ok: true }));
+
   const limitar = async (c: Context<Entorno>, limitador: Limitador | undefined, clave: string) => {
     if (!limitador) return;
     const ip = c.req.header('CF-Connecting-IP') ?? 'local';

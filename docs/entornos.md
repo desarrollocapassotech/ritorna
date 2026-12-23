@@ -28,6 +28,18 @@ Lo que más gasta es que algo consulte la base seguido, porque nunca llega a dor
 - **La tarjeta del cliente deja de consultar a los 10 minutos** de espera y muestra un botón "Actualizar".
 - **Todo lo demás consulta la base solo cuando alguien hace algo** (escanear, pedir sello, aprobar, canjear, abrir una pantalla del panel).
 
+### Qué puede despertar la base (y qué no)
+
+Revisado contra el mismo arreglo de Vialto, Faktia y EFE:
+
+- **Health check:** `/api/salud` responde sin tocar la base. Si se agrega un monitor, apuntarlo ahí o a `/` (estático), nunca a un endpoint de datos.
+- **Tareas programadas:** el Worker no tiene crons (`triggers`). No agregar ninguno que consulte la base más seguido que cada hora.
+- **Conexiones:** el driver HTTP de Neon abre una consulta por pedido; no hay pool ni keep-alive que la mantenga despierta.
+- **Sondeos:** el panel sondea KV, no la base; sin ticket o sin KV en producción no sondea la base. La tarjeta del cliente sondea la base solo mientras espera una aprobación y como mucho 10 minutos.
+- **Uso real:** cada vez que un cliente escanea, pide un sello o un comercio usa el panel, la base despierta y se vuelve a dormir 5 minutos después de la última consulta.
+
+**No correr la app local contra producción salvo a propósito:** `pnpm dev`, los scripts o un cliente SQL abierto (DBeaver, psql, la consola de Neon) contra producción la despiertan y, si consultan seguido, no la dejan dormir. Cerrarlos al terminar. Verificación: en la consola de Neon, el cómputo de la rama `produccion` tiene que figurar "Idle" unos 5 minutos después del último uso.
+
 Con KV la marca puede tardar hasta un minuto en verse si el cliente y el comercio entran por distintas ubicaciones de Cloudflare; en la misma ciudad suele ser al instante.
 
 Límites del plan gratis de Workers que esto usa: KV permite 100.000 lecturas y 1.000 escrituras por día (un panel abierto 12 horas lee unas 2.900 veces; cada sello pedido escribe una vez), y cada sondeo cuenta como una de las 100.000 solicitudes diarias del Worker.
@@ -41,7 +53,7 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 ## Desarrollo local
 
 - Los tests no usan Neon: corren con PGlite, un PostgreSQL en memoria (`pnpm test`).
-- Para probar la app completa en local con `pnpm dev`, `api/.dev.vars` necesita una `DATABASE_URL`. Si apunta a producción, todo lo que hagas queda en los datos reales. Si querés aislarlo, creá en Neon una rama temporal desde `produccion` (solo cuesta mientras se usa), borrá ahí la tabla `_entorno` para poder sembrar datos de ejemplo, y borrá la rama al terminar.
+- Para probar la app completa en local con `pnpm dev`, `api/.dev.vars` necesita una `DATABASE_URL`. No la apuntes a producción salvo a propósito: todo lo que hagas queda en los datos reales y la base se mantiene despierta mientras la uses. Si querés aislarlo, creá en Neon una rama temporal desde `produccion` (solo cuesta mientras se usa), borrá ahí la tabla `_entorno` para poder sembrar datos de ejemplo, y borrá la rama al terminar.
 
 ## Cloudflare (lo hacés vos)
 

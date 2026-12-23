@@ -335,6 +335,21 @@ describe('API de Ritorna', () => {
     });
   }
 
+  it('salud y novedades no tocan la base en producción', async () => {
+    const sinBase = clienteHttp(
+      new Proxy(db, { get: () => { throw new Error('tocó la base'); } }) as Db,
+      reloj,
+      { ENTORNO: 'produccion' },
+    );
+    expect((await sinBase('GET', '/api/salud')).json).toEqual({ ok: true });
+    const conBase = clienteHttp(db, reloj);
+    const { link } = await alta(db, reloj, 'pelu');
+    const cookie = cookieDe((await conBase('POST', '/api/acceso/entrar', { cuerpo: { token: tokenDe(link) } })).setCookie);
+    const { ticket } = (await conBase('GET', '/api/panel/pendientes', { cookie })).json;
+    // Sin KV en producción, el sondeo responde 0 en vez de consultar la base
+    expect((await sinBase('GET', '/api/novedades', { ticket })).json).toEqual({ ultima: 0 });
+  });
+
   it('valida entradas y slugs', async () => {
     await alta(db, reloj, 'pelu');
     expect((await http('GET', '/api/publico/comercios/no-existe')).status).toBe(404);

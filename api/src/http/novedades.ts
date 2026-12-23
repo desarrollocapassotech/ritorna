@@ -16,6 +16,11 @@ export async function marcarNovedad(env: Bindings, comercioId: string, ahora: nu
 /** Instante (ms) del último pedido pendiente creado; 0 si no hay. */
 export async function leerNovedad(env: Bindings, db: Db, comercioId: string): Promise<number> {
   if (env.NOVEDADES) return Number((await env.NOVEDADES.get(clave(comercioId), { cacheTtl: 30 })) ?? 0);
+  // En producción nunca se cae a la base: el sondeo cada 15 s la mantendría despierta todo el día.
+  if (env.ENTORNO === 'produccion') {
+    console.error('novedades: falta el binding NOVEDADES');
+    return 0;
+  }
   const r = await filas<{ ultima: string | null }>(
     db,
     sql`select (extract(epoch from greatest(
