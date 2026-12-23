@@ -1,0 +1,281 @@
+import { Hono, type Context } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { ZodError, type ZodType } from 'zod';
+import {
+  canjeLinkSchema,
+  configuracionSchema,
+  mensajesSchema,
+  recuperacionSchema,
+  registroSchema,
+  uuidSchema,
+  SLUG_REGEX,
+  type SesionPanel,
+} from '@ritorna/shared';
+import { crearDb, type Db } from '../datos/db.ts';
+import * as acceso from '../dominio/acceso.ts';
+import * as clientes from '../dominio/clientes.ts';
+import * as comercios from '../dominio/comercios.ts';
+import { ErrorDominio, type CodigoError } from '../dominio/errores.ts';
+import { relojSistema, type Reloj } from '../dominio/reloj.ts';
+import type { Bindings, Entorno, Limitador } from './entorno.ts';
+
+export const COOKIE_SESION = '__Host-ritorna_sesion';
+const SEGUNDOS_SESION = acceso.DIAS_SESION * 86_400;
+
+const ESTADO_HTTP: Record<CodigoError, 400 | 401 | 404 | 409 | 429> = {
+  datos_invalidos: 400,
+  no_autorizado: 401,
+  no_encontrado: 404,
+  conflicto: 409,
+  insuficiente: 409,
+  limite: 429,
+};
+
+export interface Dependencias {
+  crearDb?: (env: Bindings) => Db;
+  reloj?: Reloj;
+}
+
+export function crearApp(dep: Dependencias = {}) {
+  const fabricaDb = dep.crearDb ?? ((env: Bindings) => crearDb(env.DATABASE_URL));
+  const app = new Hono<Entorno>();
+
+  app.onError((e, c) => {
+    if (e instanceof ErrorDominio) return c.json({ error: e.codigo, mensaje: e.message }, ESTADO_HTTP[e.codigo]);
+    if (e instanceof ZodError)
+      return c.json({ error: 'datos_invalidos', mensaje: e.issues[0]?.message ?? 'Datos inválidos' }, 400);
+    // Nunca se registran teléfonos ni tokens: solo el tipo de error y la ruta.
+    console.error('error', c.req.method, c.req.path.replace(/[0-9a-f-]{36}/g, ':id'), e instanceof Error ? e.name : typeof e);
+    return c.json({ error: 'interno', mensaje: 'Algo salió mal. Probá de nuevo en un rato.' }, 500);
+  });
+
+  // ---------- Páginas que no se indexan ----------
+  const sinIndexar = async (c: Context<Entorno>) => {
+    const assets = c.env.ASSETS;
+    if (!assets) return c.notFound();
+    let res = await assets.fetch(c.req.raw);
+    if (res.status === 404) res = await assets.fetch(new URL('/', c.req.url));
+    const r = new Response(res.body, res);
+    r.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return r;
+  };
+  app.get('/admin', sinIndexar);
+  app.get('/admin/*', sinIndexar);
+  app.get('/entrar', sinIndexar);
+  app.get('/c/*', sinIndexar);
+
+  // ---------- API ----------
+  const api = new Hono<Entorno>();
+
+  api.use('*', async (c, next) => {
+    c.set('db', fabricaDb(c.env));
+    c.set('reloj', dep.reloj ?? relojSistema);
+    await next();
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Robots-Tag', 'noindex');
+  });
+
+  // Toda operación que modifica datos tiene que venir de la propia URL pública.
+  api.use('*', async (c, next) => {
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      const esperado = new URL(c.env.URL_PUBLICA).origin;
+      if (c.req.header('Origin') !== esperado) {
+        return c.json({ error: 'origen_invalido', mensaje: 'Origen no permitido' }, 403);
+      }
+    }
+    await next();
+  });
+
+  const limitar = async (c: Context<Entorno>, limitador: Limitador | undefined, clave: string) => {
+    if (!limitador) return;
+    const ip = c.req.header('CF-Connecting-IP') ?? 'local';
+    const { success } = await limitador.limit({ key: `${clave}:${ip}` });
+    if (!success) throw new ErrorDominio('limite', 'Demasiados pedidos. Esperá un minuto y probá de nuevo.');
+  };
+
+  const leer = async <T>(c: Context<Entorno>, schema: ZodType<T>): Promise<T> => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      throw new ErrorDominio('datos_invalidos', 'Datos inválidos');
+    }
+    return schema.parse(cuerpo);
+  };
+
+  const slugValido = (c: Context<Entorno>) => {
+    const slug = c.req.param('slug') ?? '';
+    if (!SLUG_REGEX.test(slug)) throw new ErrorDominio('no_encontrado', 'Comercio no encontrado');
+    return slug;
+  };
+
+  const tokenCliente = (c: Context<Entorno>) => c.req.header('Authorization')?.replace(/^Bearer\s+/i, '');
+
+  // ----- Públicos: cliente final -----
+  api.get('/publico/comercios/:slug', async (c) => {
+    await limitar(c, c.env.LIMITE_LECTURA, 'comercio');
+    const { id: _id, ...publico } = await clientes.comercioPublico(c.var.db, slugValido(c));
+    return c.json(publico);
+  });
+
+  api.post('/publico/comercios/:slug/registro', async (c) => {
+    await limitar(c, c.env.LIMITE_ESCRITURA, 'registro');
+    const datos = await leer(c, registroSchema);
+    return c.json(await clientes.registrar(c.var.db, c.var.reloj, slugValido(c), datos), 201);
+  });
+
+  api.post('/publico/comercios/:slug/recuperacion', async (c) => {
+    await limitar(c, c.env.LIMITE_ESCRITURA, 'recuperacion');
+    const { telefono } = await leer(c, recuperacionSchema);
+    return c.json(await clientes.pedirRecuperacion(c.var.db, c.var.reloj, slugValido(c), telefono), 201);
+  });
+
+  api.get('/publico/comercios/:slug/tarjeta', async (c) => {
+    await limitar(c, c.env.LIMITE_LECTURA, 'tarjeta');
+    return c.json(await clientes.verTarjeta(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c)));
+  });
+
+  api.post('/publico/comercios/:slug/sello', async (c) => {
+    await limitar(c, c.env.LIMITE_ESCRITURA, 'sello');
+    await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
+    return c.json({ ok: true }, 201);
+  });
+
+  api.put('/publico/comercios/:slug/mensajes', async (c) => {
+    await limitar(c, c.env.LIMITE_ESCRITURA, 'mensajes');
+    const { acepta } = await leer(c, mensajesSchema);
+    await clientes.cambiarMensajes(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c), acepta);
+    return c.json({ ok: true });
+  });
+
+  // ----- Público: canje del link de acceso del comercio -----
+  api.post('/acceso/entrar', async (c) => {
+    await limitar(c, c.env.LIMITE_ACCESO, 'acceso');
+    const { token } = await leer(c, canjeLinkSchema);
+    const r = await acceso.entrarConLink(c.var.db, c.var.reloj, token, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
+    ponerCookie(c, r.sesionToken);
+    return c.json({ ok: true });
+  });
+
+  // ----- Panel del comercio -----
+  const panel = new Hono<Entorno>();
+
+  panel.use('*', async (c, next) => {
+    let s;
+    try {
+      s = await acceso.validarSesion(c.var.db, c.var.reloj, getCookie(c, COOKIE_SESION));
+    } catch (e) {
+      deleteCookie(c, COOKIE_SESION, { path: '/', secure: true });
+      throw e;
+    }
+    c.set('sesion', s);
+    if (s.renovar) {
+      // Renueva uso y vencimiento como máximo una vez por día.
+      await acceso.renovarSesion(c.var.db, c.var.reloj, s.sesionId);
+      const token = getCookie(c, COOKIE_SESION);
+      if (token) ponerCookie(c, token);
+    }
+    await next();
+  });
+
+  const comercioId = (c: Context<Entorno>) => c.var.sesion.comercioId;
+  const idParam = (c: Context<Entorno>, nombre: string) => {
+    const r = uuidSchema.safeParse(c.req.param(nombre));
+    if (!r.success) throw new ErrorDominio('no_encontrado', 'No encontrado');
+    return r.data;
+  };
+
+  panel.get('/sesion', async (c) => {
+    const conf = await comercios.configuracion(c.var.db, comercioId(c));
+    const r: SesionPanel = {
+      comercio: {
+        slug: conf.comercio.slug,
+        nombre: conf.comercio.nombre,
+        colorPrimario: conf.comercio.colorPrimario,
+        logoUrl: conf.comercio.logoUrl,
+      },
+      urlPublica: c.env.URL_PUBLICA,
+    };
+    return c.json(r);
+  });
+
+  panel.post('/salir', async (c) => {
+    await acceso.cerrarSesion(c.var.db, c.var.reloj, comercioId(c), c.var.sesion.sesionId);
+    deleteCookie(c, COOKIE_SESION, { path: '/', secure: true });
+    return c.json({ ok: true });
+  });
+
+  panel.get('/pendientes', async (c) => c.json(await clientes.pendientes(c.var.db, comercioId(c))));
+  panel.get('/resumen', async (c) => c.json(await clientes.resumen(c.var.db, c.var.reloj, comercioId(c))));
+
+  panel.post('/visitas/:id/:accion{aprobar|rechazar}', async (c) => {
+    await clientes.resolverVisita(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id'), c.req.param('accion') === 'aprobar');
+    return c.json({ ok: true });
+  });
+
+  panel.post('/dispositivos/:id/:accion{aprobar|rechazar}', async (c) => {
+    await clientes.resolverDispositivo(c.var.db, comercioId(c), idParam(c, 'id'), c.req.param('accion') === 'aprobar');
+    return c.json({ ok: true });
+  });
+
+  panel.get('/clientes', async (c) => {
+    const q = c.req.query('q')?.slice(0, 80);
+    return c.json(await clientes.clientes(c.var.db, c.var.reloj, comercioId(c), q));
+  });
+
+  panel.post('/clientes/:id/visitas', async (c) => {
+    await clientes.visitaManual(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id'));
+    return c.json({ ok: true }, 201);
+  });
+
+  panel.post('/clientes/:id/canjes', async (c) =>
+    c.json(await clientes.canjear(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id')), 201),
+  );
+
+  panel.delete('/clientes/:id', async (c) => {
+    await clientes.eliminarCliente(c.var.db, comercioId(c), idParam(c, 'id'));
+    return c.json({ ok: true });
+  });
+
+  panel.get('/recordatorios', async (c) => c.json(await clientes.aQuienEscribir(c.var.db, c.var.reloj, comercioId(c))));
+
+  panel.post('/clientes/:id/recordatorios', async (c) =>
+    c.json(await clientes.registrarRecordatorio(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id')), 201),
+  );
+
+  panel.get('/configuracion', async (c) => c.json(await comercios.configuracion(c.var.db, comercioId(c))));
+
+  panel.put('/configuracion', async (c) => {
+    const datos = await leer(c, configuracionSchema);
+    return c.json(await comercios.guardarConfiguracion(c.var.db, comercioId(c), datos));
+  });
+
+  panel.get('/sesiones', async (c) =>
+    c.json(await acceso.listarSesiones(c.var.db, c.var.reloj, comercioId(c), c.var.sesion.sesionId)),
+  );
+
+  panel.delete('/sesiones/:id', async (c) => {
+    await acceso.cerrarSesion(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id'));
+    return c.json({ ok: true });
+  });
+
+  panel.post('/links', async (c) =>
+    c.json({ link: await acceso.generarLinkAcceso(c.var.db, c.var.reloj, comercioId(c), c.env.URL_PUBLICA) }, 201),
+  );
+
+  api.route('/panel', panel);
+  api.all('*', (c) => c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404));
+  app.route('/api', api);
+  return app;
+}
+
+function ponerCookie(c: Context<Entorno>, token: string) {
+  setCookie(c, COOKIE_SESION, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: SEGUNDOS_SESION,
+  });
+}

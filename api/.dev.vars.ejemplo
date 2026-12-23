@@ -1,0 +1,2 @@
+# Copiar a .dev.vars (no se sube al repo). Cadena con pooling de la rama "desarrollo" de Neon.
+DATABASE_URL=postgresql://usuario:clave@ep-xxxx-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require

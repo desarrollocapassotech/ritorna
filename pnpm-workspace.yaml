@@ -1,0 +1,8 @@
+packages:
+  - shared
+  - api
+  - web
+
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

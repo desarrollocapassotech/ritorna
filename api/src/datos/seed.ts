@@ -1,0 +1,68 @@
+import { sql } from 'drizzle-orm';
+import { fechaLocal, restarDias } from '@ritorna/shared';
+import { filas, type Db } from './db.ts';
+import { darDeAlta } from '../dominio/comercios.ts';
+import type { Reloj } from '../dominio/reloj.ts';
+
+/** Datos de ejemplo para desarrollo y prueba. Nunca se corre en producción. */
+export async function sembrar(db: Db, reloj: Reloj, urlPublica: string, entorno: string) {
+  if (entorno === 'produccion') throw new Error('El seed está bloqueado en producción');
+
+  const hoy = fechaLocal(reloj.ahora());
+  const comercios = [
+    {
+      slug: 'peluqueria-demo',
+      comercio: { nombre: 'Peluquería Demo', rubro: 'Peluquería', colorPrimario: '#7c3aed', logoUrl: null },
+      programa: {
+        metaSellos: 8,
+        premio: 'Un corte gratis',
+        diasParaRecordar: 30,
+        mensajeRecordatorio: 'Hola {nombre}! Hace {dias} días que no pasás por {comercio}. ¿Te reservo un turno?',
+      },
+      clientes: [
+        { nombre: 'Ana Gómez', telefono: '5493434000001', acepta: true, visitas: [45, 60, 75] },
+        { nombre: 'Lucía Pérez', telefono: '5493434000002', acepta: true, visitas: [2, 20, 35, 50, 65, 80, 95, 110] },
+        { nombre: 'Martín Díaz', telefono: '5493434000003', acepta: false, visitas: [40] },
+        { nombre: 'Sofía Ruiz', telefono: '5493434000004', acepta: true, visitas: [] },
+      ],
+    },
+    {
+      slug: 'lavadero-demo',
+      comercio: { nombre: 'Lavadero Demo', rubro: 'Lavadero de autos', colorPrimario: '#0284c7', logoUrl: null },
+      programa: {
+        metaSellos: 5,
+        premio: 'Un lavado completo gratis',
+        diasParaRecordar: 15,
+        mensajeRecordatorio: 'Hola {nombre}, ¿lavamos el auto? Pasaron {dias} días desde tu última visita a {comercio}.',
+      },
+      clientes: [
+        { nombre: 'Jorge Benítez', telefono: '5493434000011', acepta: true, visitas: [16, 30, 44, 58, 72, 86] },
+        { nombre: 'Carla Sosa', telefono: '5493434000012', acepta: true, visitas: [1, 8] },
+      ],
+    },
+  ];
+
+  const links: Record<string, string> = {};
+  for (const c of comercios) {
+    const existe = await filas<{ id: string }>(db, sql`select id from comercio where slug = ${c.slug}`);
+    if (existe[0]) await db.execute(sql`delete from comercio where id = ${existe[0].id}`);
+    const { comercioId, link } = await darDeAlta(db, reloj, { slug: c.slug, comercio: c.comercio, programa: c.programa }, urlPublica);
+    links[c.slug] = link;
+    for (const cl of c.clientes) {
+      const [nuevo] = await filas<{ id: string }>(
+        db,
+        sql`insert into cliente (comercio_id, nombre, telefono, acepta_mensajes, fecha_consentimiento)
+            values (${comercioId}, ${cl.nombre}, ${cl.telefono}, ${cl.acepta}, ${cl.acepta ? reloj.ahora().toISOString() : null})
+            returning id`,
+      );
+      for (const dias of cl.visitas) {
+        const fecha = restarDias(hoy, dias);
+        await db.execute(
+          sql`insert into visita (comercio_id, cliente_id, fecha_local, estado, creada_en, resuelta_en)
+              values (${comercioId}, ${nuevo!.id}, ${fecha}, 'aprobada', ${`${fecha}T15:00:00Z`}, ${`${fecha}T15:05:00Z`})`,
+        );
+      }
+    }
+  }
+  return links;
+}

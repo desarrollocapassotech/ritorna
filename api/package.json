@@ -1,0 +1,34 @@
+{
+  "name": "@ritorna/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generar": "drizzle-kit generate",
+    "db:migrar": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/migrar.ts",
+    "alta-comercio": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/alta-comercio.ts",
+    "nuevo-link": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/nuevo-link.ts",
+    "cerrar-sesiones": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/cerrar-sesiones.ts",
+    "seed": "node --env-file=.env.${ENTORNO:-desarrollo} ./scripts/seed.ts",
+    "medir": "vitest run --config vitest.medir.config.ts",
+    "deploy:prueba": "pnpm --filter @ritorna/web build --mode prueba && wrangler deploy --env prueba",
+    "deploy:produccion": "pnpm --filter @ritorna/web build --mode produccion && wrangler deploy --env produccion"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@ritorna/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@electric-sql/pglite": "^0.6.4",
+    "drizzle-kit": "^0.31.11",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0",
+    "@types/node": "^22.0.0"
+  }
+}
