@@ -63,6 +63,10 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 - Los tests no usan Neon: corren con PGlite, un PostgreSQL en memoria (`pnpm test`).
 - Para probar la app completa en local con `pnpm dev`, `api/.dev.vars` necesita una `DATABASE_URL`. No la apuntes a producción salvo a propósito: todo lo que hagas queda en los datos reales y la base se mantiene despierta mientras la uses. Si querés aislarlo, creá en Neon una rama temporal desde `produccion` (solo cuesta mientras se usa), borrá ahí la tabla `_entorno` para poder sembrar datos de ejemplo, y borrá la rama al terminar.
 
+## Previa en workers.dev
+
+Mientras el dominio propio no está activo, la app entera se puede publicar en `https://ritorna-previa.capassoelias.workers.dev` (entorno `previa` de `api/wrangler.jsonc`): Actions → Publicar → entorno `previa`. Usa la misma base y los mismos secretos que producción, y todo vive en un solo host: la presentación en `/`, la app y el admin en `/gestion`. Para que el alta funcione, ese hostname tiene que estar en el widget de Turnstile.
+
 ## Cloudflare: publicar
 
 Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://app.ritorna.com.ar/api/salud` y `https://ritorna.com.ar/` respondan. La primera vez wrangler crea el namespace de KV `NOVEDADES` y los tres dominios (`ritorna.com.ar`, `app.` y `admin.`) con sus registros DNS y certificados.

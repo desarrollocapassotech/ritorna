@@ -66,6 +66,27 @@
         { "name": "LIMITE_ESCRITURA", "namespace_id": "3102", "simple": { "limit": 20, "period": 60 } },
         { "name": "LIMITE_ACCESO", "namespace_id": "3103", "simple": { "limit": 10, "period": 60 } }
       ]
+    },
+    // Previa: la app entera en workers.dev mientras el dominio propio no está activo. Usa la misma base que producción.
+    // Todo vive en un solo host (sin URL_SITIO ni URL_ADMIN): la presentación en "/", el admin en /gestion.
+    "previa": {
+      "name": "ritorna-previa",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "ENTORNO": "produccion",
+        "URL_PUBLICA": "https://ritorna-previa.capassoelias.workers.dev",
+        "WHATSAPP_CONTACTO": "5493435332132",
+        "SUSCRIPCION_URL": "https://mpago.la/17w78ay",
+        "TURNSTILE_SITEKEY": "0x4AAAAAAG-fmo_CF2a4vqA4"
+      },
+      "secrets": { "required": ["DATABASE_URL", "SECRETO_PANEL"] },
+      "kv_namespaces": [{ "binding": "NOVEDADES" }],
+      "ratelimits": [
+        { "name": "LIMITE_LECTURA", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+        { "name": "LIMITE_ESCRITURA", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } },
+        { "name": "LIMITE_ACCESO", "namespace_id": "4103", "simple": { "limit": 10, "period": 60 } }
+      ]
     }
   }
 }

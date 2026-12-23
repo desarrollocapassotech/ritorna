@@ -1,4 +1,4 @@
-# Publica Ritorna en producción (ritorna.com.ar y app.ritorna.com.ar). Se dispara a mano desde Actions → Publicar, solo sobre main.
+# Publica Ritorna en producción (ritorna.com.ar, app. y admin.) o en la previa de workers.dev. Se dispara a mano desde Actions → Publicar, solo sobre main.
 # Secretos de GitHub (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   token con la plantilla "Edit Cloudflare Workers" (cuenta y zona ritorna.com.ar) + Zone · DNS · Edit
 #   CLOUDFLARE_ACCOUNT_ID  id de la cuenta de Cloudflare
@@ -10,9 +10,15 @@ name: Publicar
 
 on:
   workflow_dispatch:
+    inputs:
+      entorno:
+        description: 'produccion (dominio propio) o previa (workers.dev, mientras el dominio no está activo)'
+        type: choice
+        options: [produccion, previa]
+        default: produccion
 
 concurrency:
-  group: publicar
+  group: publicar-${{ inputs.entorno }}
   cancel-in-progress: false
 
 permissions:
@@ -39,7 +45,7 @@ jobs:
         run: pnpm test && pnpm typecheck
 
       - name: Compilar la web de producción
-        run: pnpm --filter @ritorna/web build --mode produccion
+        run: pnpm --filter @ritorna/web build --mode ${{ inputs.entorno }}
 
       - name: Publicar el Worker con sus secretos
         working-directory: api
@@ -59,10 +65,21 @@ jobs:
           umask 077
           archivo="$RUNNER_TEMP/secretos.json"
           node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ DATABASE_URL: process.env.DATABASE_URL, SECRETO_PANEL: process.env.SECRETO_PANEL, ...(process.env.TURNSTILE_SECRETO ? { TURNSTILE_SECRETO: process.env.TURNSTILE_SECRETO } : {}), ...(process.env.VAPID_PRIVADA ? { VAPID_PUBLICA: process.env.VAPID_PUBLICA, VAPID_PRIVADA: process.env.VAPID_PRIVADA } : {}), ...(process.env.ADMIN_CLAVE_HASH ? { ADMIN_CLAVE_HASH: process.env.ADMIN_CLAVE_HASH } : {}) }))' "$archivo"
-          pnpm exec wrangler deploy --env produccion --secrets-file "$archivo"
+          pnpm exec wrangler deploy --env "${{ inputs.entorno }}" --secrets-file "$archivo"
           rm -f "$archivo"
 
+      - name: Comprobar que responde (previa)
+        if: inputs.entorno == 'previa'
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS https://ritorna-previa.capassoelias.workers.dev/api/salud; then echo " OK"; exit 0; fi
+            sleep 10
+          done
+          echo "La previa en workers.dev todavía no responde"
+          exit 1
+
       - name: Comprobar que responde
+        if: inputs.entorno == 'produccion'
         run: |
           for i in $(seq 1 12); do
             if curl -fsS https://app.ritorna.com.ar/api/salud && curl -fsS -o /dev/null https://ritorna.com.ar/; then echo " OK"; exit 0; fi
