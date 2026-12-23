@@ -19,32 +19,42 @@ export async function sembrar(db: Db, reloj: Reloj, urlPublica: string, entorno:
   const comercios = [
     {
       slug: 'peluqueria-demo',
-      comercio: { nombre: 'Peluquería Demo', rubro: 'Peluquería', colorPrimario: '#7c3aed', logoUrl: null },
+      comercio: { nombre: 'Peluquería Demo', rubro: 'Peluquería', colorPrimario: '#7c3aed', colorSecundario: null, logoUrl: null },
       programa: {
         metaSellos: 8,
         premio: 'Un corte gratis',
+        premiosParciales: [
+          { sellos: 3, premio: '15% de descuento' },
+          { sellos: 5, premio: '30% de descuento' },
+        ],
         diasParaRecordar: 30,
-        mensajeRecordatorio: 'Hola {nombre}! Hace {dias} días que no pasás por {comercio}. ¿Te reservo un turno?',
+        mensajeRecordatorio: '¡Hola {nombre}! Te esperamos en {comercio}: {progreso}.',
       },
       clientes: [
         { nombre: 'Ana Gómez', telefono: '5493434000001', acepta: true, visitas: [45, 60, 75] },
         { nombre: 'Lucía Pérez', telefono: '5493434000002', acepta: true, visitas: [2, 20, 35, 50, 65, 80, 95, 110] },
         { nombre: 'Martín Díaz', telefono: '5493434000003', acepta: false, visitas: [40] },
         { nombre: 'Sofía Ruiz', telefono: '5493434000004', acepta: true, visitas: [] },
+        // Cerca del premio: 7 de 8
+        { nombre: 'Valentina Ríos', telefono: '5493434000005', acepta: true, visitas: [3, 10, 17, 24, 31, 38, 45] },
+        // Con sello pendiente de hoy, para aprobar desde el panel
+        { nombre: 'Tomás Herrera', telefono: '5493434000006', acepta: true, visitas: [7, 14], pendienteHoy: true },
       ],
     },
     {
       slug: 'lavadero-demo',
-      comercio: { nombre: 'Lavadero Demo', rubro: 'Lavadero de autos', colorPrimario: '#0284c7', logoUrl: null },
+      comercio: { nombre: 'Lavadero Demo', rubro: 'Lavadero de autos', colorPrimario: '#0284c7', colorSecundario: '#facc15', logoUrl: null },
       programa: {
         metaSellos: 5,
         premio: 'Un lavado completo gratis',
+        premiosParciales: [{ sellos: 3, premio: 'Aspirado gratis' }],
         diasParaRecordar: 15,
-        mensajeRecordatorio: 'Hola {nombre}, ¿lavamos el auto? Pasaron {dias} días desde tu última visita a {comercio}.',
+        mensajeRecordatorio: '¡Hola {nombre}! ¿Lavamos el auto? Recordá que {progreso}.',
       },
       clientes: [
         { nombre: 'Jorge Benítez', telefono: '5493434000011', acepta: true, visitas: [16, 30, 44, 58, 72, 86] },
         { nombre: 'Carla Sosa', telefono: '5493434000012', acepta: true, visitas: [1, 8] },
+        { nombre: 'Diego Molina', telefono: '5493434000013', acepta: true, visitas: [5, 12, 19, 26], pendienteHoy: true },
       ],
     },
   ];
@@ -67,6 +77,12 @@ export async function sembrar(db: Db, reloj: Reloj, urlPublica: string, entorno:
         await db.execute(
           sql`insert into visita (comercio_id, cliente_id, fecha_local, estado, creada_en, resuelta_en)
               values (${comercioId}, ${nuevo!.id}, ${fecha}, 'aprobada', ${`${fecha}T15:00:00Z`}, ${`${fecha}T15:05:00Z`})`,
+        );
+      }
+      if ('pendienteHoy' in cl && cl.pendienteHoy) {
+        await db.execute(
+          sql`insert into visita (comercio_id, cliente_id, fecha_local, estado, creada_en)
+              values (${comercioId}, ${nuevo!.id}, ${hoy}, 'pendiente', ${reloj.ahora().toISOString()})`,
         );
       }
     }

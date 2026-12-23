@@ -1,7 +1,11 @@
-import { altaComercioSchema, validar, type AltaComercio, type Configuracion } from '@ritorna/shared';
+import { altaComercioSchema, MENSAJE_POR_DEFECTO, validar, type AltaComercioEntrada, type AltaPublica, type Configuracion } from '@ritorna/shared';
+import { generarClaveRescate, generarToken } from '../seguridad/tokens.ts';
 import * as comercios from '../datos/comercios.ts';
 import { codigoPg, UNICO_REPETIDO, type Db } from '../datos/db.ts';
-import { generarLinkAcceso } from './acceso.ts';
+import { abrirSesion, generarLinkAcceso, hashClave } from './acceso.ts';
+
+/** Color con el que arranca un comercio nuevo; lo cambia en Ajustes. */
+const COLOR_INICIAL = '#1c1917';
 import { ErrorDominio } from './errores.ts';
 import type { Reloj } from './reloj.ts';
 
@@ -21,7 +25,7 @@ export async function guardarConfiguracion(
 }
 
 /** Alta de comercio con su programa. Devuelve el primer link de acceso. */
-export async function darDeAlta(db: Db, reloj: Reloj, alta: AltaComercio, urlPublica: string) {
+export async function darDeAlta(db: Db, reloj: Reloj, alta: AltaComercioEntrada, urlPublica: string) {
   const v = validar(altaComercioSchema, alta);
   if (!v.ok) throw new ErrorDominio('datos_invalidos', v.mensaje);
   const datos = v.datos;
@@ -39,4 +43,50 @@ export async function idPorSlug(db: Db, slug: string): Promise<string> {
   const c = await comercios.buscarIdPorSlug(db, slug);
   if (!c) throw new ErrorDominio('no_encontrado', `No existe el comercio "${slug}"`);
   return c.id;
+}
+
+/** "Peluquería Juan & Hijos" → "peluqueria-juan-hijos". */
+export function slugDesdeNombre(nombre: string): string {
+  const s = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return s || 'comercio';
+}
+
+/**
+ * Alta hecha por el propio comercio desde la web. Arma el slug con el nombre (si está tomado,
+ * le suma un número), crea la clave de rescate y abre la sesión en este dispositivo.
+ */
+export async function altaPublica(db: Db, reloj: Reloj, datos: AltaPublica, nombreDispositivo: string) {
+  const clave = generarClaveRescate();
+  const rescateHash = await hashClave(clave);
+  const base = slugDesdeNombre(datos.nombre);
+  const alta = (slug: string): AltaComercioEntrada => ({
+    slug,
+    comercio: { nombre: datos.nombre, rubro: datos.rubro, colorPrimario: COLOR_INICIAL, colorSecundario: null, logoUrl: null },
+    programa: {
+      metaSellos: datos.metaSellos,
+      premio: datos.premio,
+      diasParaRecordar: 30,
+      mensajeRecordatorio: MENSAJE_POR_DEFECTO,
+    },
+  });
+  for (let i = 1; i <= 20; i++) {
+    const slug = i === 1 ? base : i < 10 ? `${base}-${i}` : `${base}-${generarToken().slice(0, 4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
+    const v = validar(altaComercioSchema, alta(slug));
+    if (!v.ok) throw new ErrorDominio('datos_invalidos', v.mensaje);
+    try {
+      const comercioId = await comercios.crearComercio(db, v.datos, rescateHash);
+      const sesionToken = await abrirSesion(db, reloj, comercioId, nombreDispositivo);
+      return { comercioId, sesionToken, claveRescate: clave };
+    } catch (e) {
+      if (codigoPg(e) !== UNICO_REPETIDO) throw e;
+    }
+  }
+  throw new ErrorDominio('conflicto', 'No pudimos crear el comercio. Probá con otro nombre.');
 }

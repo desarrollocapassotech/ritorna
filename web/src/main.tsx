@@ -5,8 +5,10 @@ import './index.css';
 import { Home } from './paginas/Home.tsx';
 import { NoEncontrada } from './paginas/NoEncontrada.tsx';
 import { Entrar } from './paginas/Entrar.tsx';
+import { Alta } from './paginas/Alta.tsx';
 import { PaginaCliente } from './paginas/cliente/PaginaCliente.tsx';
 import { Cargando } from './componentes/ui.tsx';
+import { ProveedorToasts } from './componentes/toast.tsx';
 
 const panel = () => import('./paginas/admin/index.ts');
 const LayoutPanel = lazy(() => panel().then((m) => ({ default: m.LayoutPanel })));
@@ -22,6 +24,7 @@ const router = createBrowserRouter([
   { path: '/', element: <Home /> },
   { path: '/c/:slug', element: <PaginaCliente /> },
   { path: '/entrar', element: <Entrar /> },
+  { path: '/alta', element: <Alta /> },
   {
     path: '/admin',
     element: conCarga(<LayoutPanel />),
@@ -38,6 +41,8 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <ProveedorToasts>
+      <RouterProvider router={router} />
+    </ProveedorToasts>
   </StrictMode>,
 );

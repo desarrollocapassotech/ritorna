@@ -1,4 +1,6 @@
 // Ritorna: un único Worker sirve el frontend (../web/dist) y la API en /api.
+// En producción atiende dos dominios: URL_SITIO (solo la presentación) y URL_PUBLICA (la app).
+// El Worker corre primero en todo salvo los archivos con hash (/assets) y las imágenes de marca: así decide por dominio.
 // El nivel superior es el entorno local (wrangler dev). "produccion" se publica con: wrangler deploy --env produccion.
 // Secretos (DATABASE_URL): .dev.vars en local, "wrangler secret put DATABASE_URL --env produccion" en la nube.
 // Hay una sola base de Neon (producción): ver docs/entornos.md.
@@ -14,7 +16,7 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/admin", "/admin/*", "/entrar", "/c/*"]
+    "run_worker_first": ["/", "/*", "!/assets/*", "!/marca/*"]
   },
   "observability": { "enabled": true },
   "vars": {
@@ -22,7 +24,9 @@
     // En desarrollo la web corre en Vite (5173) y le pasa /api a este Worker.
     "URL_PUBLICA": "http://localhost:5173",
     // Celular de contacto para el botón de WhatsApp de la home (formato wa.me: 549...). Vacío = sin botón.
-    "WHATSAPP_CONTACTO": ""
+    "WHATSAPP_CONTACTO": "",
+    // Turnstile (anti-robots del alta de comercios). En local, la clave de prueba de Cloudflare que siempre pasa.
+    "TURNSTILE_SITEKEY": "1x00000000000000000000AA"
   },
   // Marca de pedidos nuevos por comercio: el panel sondea acá cada 15 s sin despertar la base.
   // Sin "id": wrangler crea el namespace solo (dev y primer deploy) y anota el id.
@@ -37,12 +41,17 @@
       "name": "ritorna",
       "workers_dev": false,
       "routes": [
-        { "pattern": "ritorna.com.ar", "custom_domain": true }
+        { "pattern": "ritorna.com.ar", "custom_domain": true },
+        { "pattern": "app.ritorna.com.ar", "custom_domain": true }
       ],
       "vars": {
         "ENTORNO": "produccion",
-        "URL_PUBLICA": "https://ritorna.com.ar",
-        "WHATSAPP_CONTACTO": ""
+        // La app (tarjetas, panel, alta). La presentación queda en URL_SITIO.
+        "URL_PUBLICA": "https://app.ritorna.com.ar",
+        "URL_SITIO": "https://ritorna.com.ar",
+        "WHATSAPP_CONTACTO": "",
+        // Sitekey del widget de Turnstile de producción (pública). Su secreto va en TURNSTILE_SECRETO.
+        "TURNSTILE_SITEKEY": ""
       },
       "secrets": { "required": ["DATABASE_URL", "SECRETO_PANEL"] },
       "kv_namespaces": [{ "binding": "NOVEDADES" }],

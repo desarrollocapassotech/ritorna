@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../src/datos/db.ts';
 import { darDeAlta } from '../src/dominio/comercios.ts';
 import { sembrar } from '../src/datos/seed.ts';
+import { crearApp } from '../src/http/app.ts';
 import { canjear } from '../src/datos/fidelizacion.ts';
 import { baseDePrueba, clienteHttp, cookieDe, KvDePrueba, RelojFijo, URL_PUBLICA } from './ayudas.ts';
 
@@ -10,14 +11,14 @@ const programa = {
   metaSellos: 3,
   premio: 'Corte gratis',
   diasParaRecordar: 30,
-  mensajeRecordatorio: 'Hola {nombre}, hace {dias} días que no venís a {comercio}',
+  mensajeRecordatorio: 'Hola {nombre}, hace {dias} días que no venís a {comercio}: {progreso}',
 };
 
 async function alta(db: Db, reloj: RelojFijo, slug: string) {
   return darDeAlta(
     db,
     reloj,
-    { slug, comercio: { nombre: `Comercio ${slug}`, rubro: 'Peluquería', colorPrimario: '#112233', logoUrl: null }, programa },
+    { slug, comercio: { nombre: `Comercio ${slug}`, rubro: 'Peluquería', colorPrimario: '#112233', colorSecundario: null, logoUrl: null }, programa },
     URL_PUBLICA,
   );
 }
@@ -107,6 +108,40 @@ describe('API de Ritorna', () => {
     expect((await http('POST', '/api/publico/comercios/pelu/sello', { token: json.token })).status).toBe(201);
   });
 
+  it('doble toque en "Pedir mi sello": dos pedidos simultáneos crean una sola visita', async () => {
+    const { link } = await alta(db, reloj, 'pelu');
+    const cookie = await entrar(link);
+    const { json } = await http('POST', '/api/publico/comercios/pelu/registro', { cuerpo: { nombre: 'Ana', telefono: '3434123456' } });
+    const r = await Promise.all([
+      http('POST', '/api/publico/comercios/pelu/sello', { token: json.token }),
+      http('POST', '/api/publico/comercios/pelu/sello', { token: json.token }),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
+    expect((await http('GET', '/api/panel/pendientes', { cookie })).json.visitas).toHaveLength(1);
+  });
+
+  it('un cliente solo accede a su propia tarjeta', async () => {
+    const { link } = await alta(db, reloj, 'pelu');
+    const cookie = await entrar(link);
+    const ana = await http('POST', '/api/publico/comercios/pelu/registro', { cuerpo: { nombre: 'Ana', telefono: '3434123456' } });
+    const beto = await http('POST', '/api/publico/comercios/pelu/registro', { cuerpo: { nombre: 'Beto', telefono: '3434999888' } });
+
+    await http('POST', '/api/publico/comercios/pelu/sello', { token: ana.json.token });
+    const pend = await http('GET', '/api/panel/pendientes', { cookie });
+    await http('POST', `/api/panel/visitas/${pend.json.visitas[0].id}/aprobar`, { cookie });
+
+    // Cada token ve solo los datos de su dueño
+    expect((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token: ana.json.token })).json).toMatchObject({ nombre: 'Ana', obtenidos: 1 });
+    expect((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token: beto.json.token })).json).toMatchObject({ nombre: 'Beto', obtenidos: 0 });
+
+    // Sin token, con uno inventado o con uno mal formado: nada
+    expect((await http('GET', '/api/publico/comercios/pelu/tarjeta')).status).toBe(401);
+    expect((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token: 'A'.repeat(43) })).status).toBe(401);
+    expect((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token: 'x' })).status).toBe(401);
+    expect((await http('POST', '/api/publico/comercios/pelu/sello', { token: 'A'.repeat(43) })).status).toBe(401);
+    expect((await http('PUT', '/api/publico/comercios/pelu/mensajes', { token: 'A'.repeat(43), cuerpo: { acepta: false } })).status).toBe(401);
+  });
+
   it('teléfono existente: dispositivo pendiente sin mostrar datos', async () => {
     const { link } = await alta(db, reloj, 'pelu');
     const cookie = await entrar(link);
@@ -185,6 +220,13 @@ describe('API de Ritorna', () => {
     expect((await http('POST', `/api/panel/clientes/${clienteId}/recordatorios`, { cookie: cookieB })).status).toBe(404);
     expect((await http('DELETE', `/api/panel/clientes/${clienteId}`, { cookie: cookieB })).status).toBe(404);
 
+    // Un dispositivo pendiente de A no se aprueba ni se rechaza desde B
+    await http('POST', '/api/publico/comercios/pelu-a/recuperacion', { cuerpo: { telefono: '3434123456' } });
+    const dispA = (await http('GET', '/api/panel/pendientes', { cookie: cookieA })).json.dispositivos[0].id;
+    expect((await http('POST', `/api/panel/dispositivos/${dispA}/aprobar`, { cookie: cookieB })).status).toBe(404);
+    expect((await http('POST', `/api/panel/dispositivos/${dispA}/rechazar`, { cookie: cookieB })).status).toBe(404);
+    expect((await http('GET', '/api/panel/pendientes', { cookie: cookieA })).json.dispositivos).toHaveLength(1);
+
     // Las sesiones de A no se ven ni se cierran desde B
     const sesA = await http('GET', '/api/panel/sesiones', { cookie: cookieA });
     expect((await http('DELETE', `/api/panel/sesiones/${sesA.json[0].id}`, { cookie: cookieB })).status).toBe(404);
@@ -224,6 +266,131 @@ describe('API de Ritorna', () => {
     expect(reg.status).toBe(201);
   });
 
+  it('premios parciales: se usan una vez por tarjeta y no gastan sellos', async () => {
+    const { comercioId, link } = await alta(db, reloj, 'pelu'); // meta 3, "Corte gratis"
+    const cookie = await entrar(link);
+    const conf = (await http('GET', '/api/panel/configuracion', { cookie })).json;
+    const guardar = (premiosParciales: unknown) =>
+      http('PUT', '/api/panel/configuracion', { cookie, cuerpo: { ...conf, programa: { ...conf.programa, premiosParciales } } });
+
+    // Validaciones: menos sellos que el final, sin repetir, como mucho 2 parciales
+    expect((await guardar([{ sellos: 3, premio: '50%' }])).json.mensaje).toMatch(/menos sellos que el premio final/);
+    expect((await guardar([{ sellos: 1, premio: 'a' }, { sellos: 1, premio: 'b' }])).status).toBe(400);
+    expect((await guardar([{ sellos: 1, premio: 'a' }, { sellos: 2, premio: 'b' }, { sellos: 2, premio: 'c' }])).status).toBe(400);
+    expect((await guardar([{ sellos: 2, premio: '20% de descuento' }, { sellos: 1, premio: '10% de descuento' }])).status).toBe(200);
+    expect((await http('GET', '/api/panel/configuracion', { cookie })).json.programa.premiosParciales).toEqual([
+      { sellos: 1, premio: '10% de descuento' },
+      { sellos: 2, premio: '20% de descuento' },
+    ]);
+
+    const { token } = (await http('POST', '/api/publico/comercios/pelu/registro', { cuerpo: { nombre: 'Ana', telefono: '3434123456' } })).json;
+    const clienteId = ((await db.execute(sql`select id from cliente`)) as unknown as { rows: { id: string }[] }).rows[0]!.id;
+    const visita = (f: string) =>
+      db.execute(sql`insert into visita (comercio_id, cliente_id, fecha_local, estado) values (${comercioId}, ${clienteId}, ${f}, 'aprobada')`);
+    const estados = async () =>
+      ((await http('GET', '/api/publico/comercios/pelu/tarjeta', { token })).json.hitos as { sellos: number; estado: string }[]).map(
+        (h) => `${h.sellos}:${h.estado}`,
+      );
+    const canjear = (hito?: number) =>
+      http('POST', `/api/panel/clientes/${clienteId}/canjes`, { cookie, cuerpo: hito === undefined ? undefined : { hito } });
+
+    await visita('2026-12-01');
+    expect(await estados()).toEqual(['1:disponible', '2:bloqueado', '3:bloqueado']);
+    expect((await canjear(2)).status).toBe(409); // le falta un sello
+
+    // Doble toque en el panel: un solo canje del parcial
+    const dos = await Promise.all([canjear(1), canjear(1)]);
+    expect(dos.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(dos.find((r) => r.status === 201)!.json.premio).toBe('10% de descuento');
+    expect(await estados()).toEqual(['1:usado', '2:bloqueado', '3:bloqueado']);
+    expect((await canjear(4)).status).toBe(404); // no existe un premio de 4 sellos
+
+    await visita('2026-12-02');
+    await visita('2026-12-03');
+    // El parcial no gastó sellos: llega a la meta igual
+    expect(await estados()).toEqual(['1:usado', '2:disponible', '3:disponible']);
+    const lista = (await http('GET', '/api/panel/clientes', { cookie })).json;
+    expect(lista[0].hitos.filter((h: { estado: string }) => h.estado === 'disponible')).toHaveLength(2);
+
+    // El final gasta la meta y empieza otra tarjeta: los parciales vuelven a estar
+    expect((await canjear()).json.premio).toBe('Corte gratis');
+    expect(await estados()).toEqual(['1:bloqueado', '2:bloqueado', '3:bloqueado']);
+    await visita('2026-12-04');
+    expect(await estados()).toEqual(['1:disponible', '2:bloqueado', '3:bloqueado']);
+    expect((await canjear(1)).status).toBe(201);
+  });
+
+  it('un comercio se da de alta solo y vuelve a entrar con su clave de rescate', async () => {
+    const datos = { nombre: 'Barbería Don Juan', rubro: 'Barbería', premio: 'Un corte gratis', metaSellos: 8 };
+    const r = await http('POST', '/api/acceso/alta', { cuerpo: datos });
+    expect(r.status).toBe(201);
+    const clave: string = r.json.claveRescate;
+    expect(clave).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){3}$/);
+    // Queda adentro en este dispositivo
+    const sesion = await http('GET', '/api/panel/sesion', { cookie: cookieDe(r.setCookie) });
+    expect(sesion.json.comercio).toMatchObject({ slug: 'barberia-don-juan', nombre: 'Barbería Don Juan' });
+    expect(sesion.json.programa).toMatchObject({ metaSellos: 8, premio: 'Un corte gratis', premiosParciales: [] });
+    // En la base no queda la clave, solo su hash
+    const guardado = (await db.execute(sql`select rescate_hash from comercio`)) as unknown as { rows: { rescate_hash: string }[] };
+    expect(guardado.rows[0]!.rescate_hash).toMatch(/^[0-9a-f]{64}$/);
+
+    // Mismo nombre: otro slug
+    const otro = await http('POST', '/api/acceso/alta', { cuerpo: datos });
+    expect((await http('GET', '/api/panel/sesion', { cookie: cookieDe(otro.setCookie) })).json.comercio.slug).toBe('barberia-don-juan-2');
+
+    // Entrar desde otro equipo: la clave se puede escribir en minúsculas y sin guiones
+    const entrada = await http('POST', '/api/acceso/rescate', { cuerpo: { clave: clave.toLowerCase().replaceAll('-', ' ') } });
+    expect(entrada.status).toBe(200);
+    const cookie = cookieDe(entrada.setCookie);
+    expect((await http('GET', '/api/panel/sesion', { cookie })).json.comercio.slug).toBe('barberia-don-juan');
+    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave: 'AAAAA-AAAAA-AAAAA-AAAAA' } })).status).toBe(401);
+
+    // Generar una clave nueva invalida la anterior
+    const nueva = await http('POST', '/api/panel/rescate', { cookie });
+    expect(nueva.json.clave).not.toBe(clave);
+    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave } })).status).toBe(401);
+    expect((await http('POST', '/api/acceso/rescate', { cuerpo: { clave: nueva.json.clave } })).status).toBe(200);
+  });
+
+  it('el alta pide Turnstile cuando hay secreto, y en producción sin secreto está cerrada', async () => {
+    const datos = { nombre: 'Lavadero', rubro: 'Lavadero de autos', premio: 'Lavado gratis', metaSellos: 5 };
+    const prod = clienteHttp(db, reloj, { ENTORNO: 'produccion' });
+    expect((await prod('POST', '/api/acceso/alta', { cuerpo: datos })).status).toBe(409);
+    // Con secreto y sin token de Turnstile: rechazado sin llamar a Cloudflare
+    const conSecreto = clienteHttp(db, reloj, { TURNSTILE_SECRETO: 'x' });
+    expect((await conSecreto('POST', '/api/acceso/alta', { cuerpo: datos })).status).toBe(401);
+    expect((await db.execute(sql`select count(*)::int as n from comercio`)) as unknown as { rows: { n: number }[] }).toMatchObject({ rows: [{ n: 0 }] });
+  });
+
+  it('dominios: la presentación en el sitio y todo lo demás en la app', async () => {
+    const assets = { fetch: async () => new Response('<html>home</html>', { headers: { 'Content-Type': 'text/html' } }) };
+    const app = crearApp({ crearDb: () => db, reloj });
+    const env = {
+      DATABASE_URL: 'x',
+      ENTORNO: 'produccion' as const,
+      URL_PUBLICA: 'https://app.sitio.test',
+      URL_SITIO: 'https://sitio.test',
+      ASSETS: assets,
+    };
+    const ir = (url: string, metodo = 'GET') => app.request(url, { method: metodo, redirect: 'manual' }, env);
+
+    // En el sitio: la home se sirve; las pantallas de la app redirigen con el mismo camino
+    expect(await (await ir('https://sitio.test/')).text()).toContain('home');
+    expect((await ir('https://sitio.test/robots.txt')).status).toBe(200);
+    const r = await ir('https://sitio.test/c/barber-bros?x=1');
+    expect(r.status).toBe(301);
+    expect(r.headers.get('Location')).toBe('https://app.sitio.test/c/barber-bros?x=1');
+    expect((await ir('https://sitio.test/admin')).headers.get('Location')).toBe('https://app.sitio.test/admin');
+    expect((await ir('https://sitio.test/api/acceso/alta', 'POST')).status).toBe(404);
+
+    // En la app: la raíz es el panel, y el resto anda igual
+    const raiz = await ir('https://app.sitio.test/');
+    expect(raiz.status).toBe(302);
+    expect(raiz.headers.get('Location')).toBe('/admin');
+    expect((await ir('https://app.sitio.test/api/salud')).status).toBe(200);
+    expect((await ir('https://app.sitio.test/c/barber-bros')).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+  });
+
   it('a quién escribirle hoy', async () => {
     const { link, comercioId } = await alta(db, reloj, 'pelu');
     const cookie = await entrar(link);
@@ -247,7 +414,8 @@ describe('API de Ritorna', () => {
 
     let lista = await http('GET', '/api/panel/recordatorios', { cookie });
     expect(lista.json).toHaveLength(1);
-    expect(lista.json[0]).toMatchObject({ nombre: 'Ana', dias: 33, mensaje: 'Hola Ana, hace 33 días que no venís a Comercio pelu' });
+    expect(lista.json[0]).toMatchObject({ nombre: 'Ana', dias: 33, mensaje: 'Hola Ana, hace 33 días que no venís a Comercio pelu: te faltan 2 visitas para corte gratis' });
+    expect(lista.json[0]).not.toHaveProperty('disponibles');
     expect(lista.json[0].link).toBe(`https://wa.me/5493434000001?text=${encodeURIComponent(lista.json[0].mensaje)}`);
 
     const r = await http('POST', `/api/panel/clientes/${ana}/recordatorios`, { cookie });
@@ -277,6 +445,27 @@ describe('API de Ritorna', () => {
     expect((await http('GET', '/api/panel/sesion', { cookie })).status).toBe(200);
     reloj.avanzarHoras(24 * 91);
     expect((await http('GET', '/api/panel/sesion', { cookie })).status).toBe(401);
+  });
+
+  it('entrar de nuevo desde el mismo navegador reemplaza la sesión: el dispositivo no se duplica', async () => {
+    const { link } = await alta(db, reloj, 'pelu');
+    const otro = await alta(db, reloj, 'otro');
+    const primera = await entrar(link);
+    const cookieOtro = await entrar(otro.link);
+    const { json } = await http('POST', '/api/panel/links', { cookie: primera });
+
+    // El mismo navegador entra con un link nuevo
+    const r = await http('POST', '/api/acceso/entrar', { cookie: primera, cuerpo: { token: tokenDe(json.link) } });
+    expect(r.status).toBe(200);
+    const segunda = cookieDe(r.setCookie);
+    const sesiones = (await http('GET', '/api/panel/sesiones', { cookie: segunda })).json;
+    expect(sesiones).toHaveLength(1);
+    expect((await http('GET', '/api/panel/sesion', { cookie: primera })).status).toBe(401);
+
+    // Una cookie de otro comercio no se toca
+    const link2 = (await http('POST', '/api/panel/links', { cookie: segunda })).json.link;
+    await http('POST', '/api/acceso/entrar', { cookie: cookieOtro, cuerpo: { token: tokenDe(link2) } });
+    expect((await http('GET', '/api/panel/sesion', { cookie: cookieOtro })).status).toBe(200);
   });
 
   it('cerrar la sesión propia deja afuera', async () => {
@@ -350,6 +539,24 @@ describe('API de Ritorna', () => {
     expect((await sinBase('GET', '/api/novedades', { ticket })).json).toEqual({ ultima: 0 });
   });
 
+  it('el logo se sube como imagen PNG, JPG o WebP; nunca SVG ni archivos enormes', async () => {
+    const { link } = await alta(db, reloj, 'pelu');
+    const cookie = await entrar(link);
+    const conf = (await http('GET', '/api/panel/configuracion', { cookie })).json;
+    const guardar = (logoUrl: string | null) =>
+      http('PUT', '/api/panel/configuracion', { cookie, cuerpo: { ...conf, comercio: { ...conf.comercio, logoUrl } } });
+
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    expect((await guardar(png)).status).toBe(200);
+    expect((await http('GET', '/api/publico/comercios/pelu')).json.logoUrl).toBe(png);
+
+    expect((await guardar('data:image/svg+xml;base64,PHN2Zz48c2NyaXB0Pjwvc2NyaXB0Pjwvc3ZnPg==')).status).toBe(400);
+    expect((await guardar(`data:image/png;base64,${'A'.repeat(160_000)}`)).status).toBe(400);
+    expect((await guardar(`data:image/png;base64,${'A'.repeat(250_000)}`)).json.mensaje).toMatch(/pesados/);
+    expect((await guardar('https://ejemplo.com/logo.png')).status).toBe(200);
+    expect((await guardar(null)).status).toBe(200);
+  });
+
   it('valida entradas y slugs', async () => {
     await alta(db, reloj, 'pelu');
     expect((await http('GET', '/api/publico/comercios/no-existe')).status).toBe(404);
@@ -363,6 +570,16 @@ describe('API de Ritorna', () => {
   it('el seed carga la peluquería y el lavadero y se niega en producción', async () => {
     const links = await sembrar(db, reloj, URL_PUBLICA, 'prueba');
     expect(Object.keys(links)).toEqual(['peluqueria-demo', 'lavadero-demo']);
+
+    // La peluquería trae los cuatro casos: cerca del premio, premio disponible, sello pendiente y sin venir hace tiempo
+    const cookie = await entrar(links['peluqueria-demo']!);
+    const clientes = (await http('GET', '/api/panel/clientes', { cookie })).json as { sellos: number }[];
+    const sellos = clientes.map((c) => c.sellos);
+    expect(sellos).toContain(7);
+    expect(Math.max(...sellos)).toBeGreaterThanOrEqual(8);
+    expect((await http('GET', '/api/panel/pendientes', { cookie })).json.visitas).toHaveLength(1);
+    expect((await http('GET', '/api/panel/recordatorios', { cookie })).json.length).toBeGreaterThan(0);
+
     await expect(sembrar(db, reloj, URL_PUBLICA, 'produccion')).rejects.toThrow(/bloqueado/);
     await db.execute(sql`create table _entorno (nombre text primary key)`);
     await expect(sembrar(db, reloj, URL_PUBLICA, 'desarrollo')).rejects.toThrow(/marcada como producción/);

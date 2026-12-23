@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { accesoRepo } from '../repos/panel.ts';
 import { mensajeDeError } from '../repos/http.ts';
 import { useSinIndexar } from '../componentes/SinIndexar.tsx';
-import { Aviso, Boton, LogoRitorna } from '../componentes/ui.tsx';
+import { Aviso, BarraAccion, Boton, Campo, LogoRitorna } from '../componentes/ui.tsx';
 
 /**
  * /entrar#token. El token se consume recién al tocar el botón (POST), así la vista
@@ -30,19 +30,72 @@ export function Entrar() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-6 px-6 text-center">
-      <LogoRitorna className="text-3xl" />
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6">
+      <LogoRitorna className="mx-auto h-10" />
       {token ? (
         <>
-          <p className="text-stone-600">Tocá el botón para entrar al panel de tu comercio desde este dispositivo.</p>
-          <Boton variante="oscuro" grande className="w-full" onClick={entrar} disabled={enviando}>
-            {enviando ? 'Entrando…' : 'Entrar a mi panel'}
-          </Boton>
           {error && <Aviso>{error} Pedí un nuevo link de acceso.</Aviso>}
+          <BarraAccion>
+            <Boton variante="oscuro" grande icono="flecha" className="w-full" onClick={entrar} disabled={enviando}>
+              {enviando ? 'Entrando…' : 'Entrar a mi panel'}
+            </Boton>
+          </BarraAccion>
         </>
       ) : (
-        <Aviso tipo="info">Este link no tiene código de acceso. Pedí un nuevo link de acceso.</Aviso>
+        <EntrarConClave />
       )}
     </main>
+  );
+}
+
+/** Sin link: entrar con la clave de rescate que se guardó al darse de alta. */
+function EntrarConClave() {
+  const navegar = useNavigate();
+  const [clave, setClave] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState('');
+
+  async function entrar(e: FormEvent) {
+    e.preventDefault();
+    setEnviando(true);
+    setError('');
+    try {
+      await accesoRepo.entrarConClave(clave);
+      navegar('/admin', { replace: true });
+    } catch (err) {
+      setError(mensajeDeError(err));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <>
+      <form id="clave" onSubmit={entrar} className="space-y-4">
+        <Campo
+          etiqueta="Clave de rescate"
+          icono="candado"
+          required
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+          maxLength={60}
+          value={clave}
+          onChange={(e) => setClave(e.target.value)}
+        />
+        {error && <Aviso>{error}</Aviso>}
+      </form>
+      <p className="text-center text-sm text-stone-500">
+        ¿Todavía no tenés cuenta?{' '}
+        <Link to="/alta" className="font-semibold text-tinta underline">
+          Crear mi tarjeta
+        </Link>
+      </p>
+      <BarraAccion>
+        <Boton type="submit" form="clave" variante="oscuro" grande icono="flecha" className="w-full" disabled={enviando}>
+          {enviando ? 'Entrando…' : 'Entrar'}
+        </Boton>
+      </BarraAccion>
+    </>
   );
 }

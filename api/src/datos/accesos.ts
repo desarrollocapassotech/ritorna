@@ -36,6 +36,14 @@ export interface SesionValida {
   ultimoUsoEn: string;
 }
 
+/** Cierra la sesión de ese token, solo si es del comercio indicado. */
+export async function revocarPorToken(db: Db, comercioId: string, tokenHash: string, ahora: string): Promise<void> {
+  await db.execute(
+    sql`update sesion_comercio set revocada_en = ${ahora}
+        where comercio_id = ${comercioId} and token_hash = ${tokenHash} and revocada_en is null`,
+  );
+}
+
 /** Sesión vigente, no revocada y de un comercio activo. */
 export async function buscarSesion(db: Db, tokenHash: string, ahora: string): Promise<SesionValida | null> {
   const r = await filas<SesionValida>(
@@ -86,4 +94,34 @@ export async function revocarTodas(db: Db, comercioId: string, ahora: string): P
         where comercio_id = ${comercioId} and revocada_en is null returning id`,
   );
   return r.length;
+}
+
+/** Crea una sesión para el comercio activo que tiene esa clave de rescate. */
+export async function crearSesionPorRescate(
+  db: Db,
+  args: { rescateHash: string; sesionHash: string; nombreDispositivo: string; ahora: string; venceSesion: string },
+): Promise<{ sesionId: string; comercioId: string } | null> {
+  const r = await filas<{ sesionId: string; comercioId: string }>(
+    db,
+    sql`insert into sesion_comercio (comercio_id, token_hash, nombre_dispositivo, creada_en, ultimo_uso_en, vence_en)
+        select id, ${args.sesionHash}, ${args.nombreDispositivo}, ${args.ahora}, ${args.ahora}, ${args.venceSesion}
+        from comercio where rescate_hash = ${args.rescateHash} and activo
+        returning id as "sesionId", comercio_id as "comercioId"`,
+  );
+  return r[0] ?? null;
+}
+
+export async function crearSesion(
+  db: Db,
+  args: { comercioId: string; sesionHash: string; nombreDispositivo: string; ahora: string; venceSesion: string },
+): Promise<void> {
+  await db.execute(
+    sql`insert into sesion_comercio (comercio_id, token_hash, nombre_dispositivo, creada_en, ultimo_uso_en, vence_en)
+        values (${args.comercioId}, ${args.sesionHash}, ${args.nombreDispositivo}, ${args.ahora}, ${args.ahora}, ${args.venceSesion})`,
+  );
+}
+
+/** Reemplaza la clave de rescate: la anterior deja de servir. */
+export async function guardarRescate(db: Db, comercioId: string, rescateHash: string): Promise<void> {
+  await db.execute(sql`update comercio set rescate_hash = ${rescateHash} where id = ${comercioId}`);
 }

@@ -3,7 +3,8 @@ import type { Pendientes, Resumen } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
 import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { usePolling } from '../../hooks/usePolling.ts';
-import { Aviso, Boton } from '../../componentes/ui.tsx';
+import { Aviso, BotonIcono, Caja, Cargando, Vacio } from '../../componentes/ui.tsx';
+import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 
@@ -72,32 +73,41 @@ export function Inicio() {
   }
 
   const hayPendientes = pendientes && (pendientes.visitas.length > 0 || pendientes.dispositivos.length > 0);
+  const cantidad = pendientes ? pendientes.visitas.length + pendientes.dispositivos.length : 0;
 
   return (
     <div className="space-y-6">
-      <section>
+      <section className="grid grid-cols-3 gap-3">
+        <Contador icono="clientes" valor={resumen?.clientes} texto="Clientes" />
+        <Contador icono="sello" valor={resumen?.visitasMes} texto="Visitas del mes" />
+        <Contador icono="premio" valor={resumen?.canjes} texto="Premios" />
+      </section>
+
+      <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold">Pendientes</h1>
-          <Boton variante="claro" disabled={actualizando} onClick={() => void actualizar()}>
-            {actualizando ? 'Actualizando…' : 'Actualizar'}
-          </Boton>
+          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            Pendientes
+            {cantidad > 0 && (
+              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--marca)] px-2 text-xs font-bold text-[var(--marca-texto)]">
+                {cantidad}
+              </span>
+            )}
+          </h1>
+          <BotonIcono icono="refrescar" etiqueta="Actualizar" disabled={actualizando} className={actualizando ? '[&>svg]:animate-spin' : ''} onClick={() => void actualizar()} />
         </div>
-        {error && (
-          <div className="mt-3">
-            <Aviso>{error}</Aviso>
-          </div>
-        )}
+        {error && <Aviso>{error}</Aviso>}
         {!pendientes ? (
-          <p className="mt-3 text-stone-500">Cargando…</p>
+          <Cargando alto={false} />
         ) : !hayPendientes ? (
-          <p className="mt-3 rounded-2xl bg-white p-5 text-stone-500 ring-1 ring-stone-200">No hay pedidos. Se actualiza solo.</p>
+          <Vacio icono="check">Todo al día</Vacio>
         ) : (
-          <ul className="mt-3 space-y-3">
+          <ul className="space-y-3">
             {pendientes.visitas.map((v) => (
               <Fila
                 key={v.id}
+                icono="sello"
                 titulo={v.nombre}
-                detalle={`Pide su sello · …${v.finalTelefono} · ${hora(v.creadaEn)}`}
+                detalle={`…${v.finalTelefono} · ${hora(v.creadaEn)}`}
                 ocupado={ocupado === v.id}
                 alAprobar={() => resolver('visita', v.id, true)}
                 alRechazar={() => resolver('visita', v.id, false)}
@@ -106,8 +116,10 @@ export function Inicio() {
             {pendientes.dispositivos.map((d) => (
               <Fila
                 key={d.id}
+                icono="celular"
                 titulo={d.nombre}
-                detalle={`Quiere recuperar su tarjeta en otro teléfono · …${d.finalTelefono}. Aprobalo solo con la persona presente.`}
+                detalle={`Celular nuevo · …${d.finalTelefono}`}
+                nota="Aprobalo solo con la persona presente"
                 ocupado={ocupado === d.id}
                 alAprobar={() => resolver('dispositivo', d.id, true)}
                 alRechazar={() => resolver('dispositivo', d.id, false)}
@@ -116,38 +128,48 @@ export function Inicio() {
           </ul>
         )}
       </section>
-
-      <section className="grid grid-cols-3 gap-3">
-        <Contador valor={resumen?.clientes} texto="Clientes" />
-        <Contador valor={resumen?.visitasMes} texto="Visitas del mes" />
-        <Contador valor={resumen?.canjes} texto="Premios canjeados" />
-      </section>
     </div>
   );
 }
 
-function Fila(props: { titulo: string; detalle: string; ocupado: boolean; alAprobar: () => void; alRechazar: () => void }) {
+function Fila(props: {
+  icono: NombreIcono;
+  titulo: string;
+  detalle: string;
+  nota?: string;
+  ocupado: boolean;
+  alAprobar: () => void;
+  alRechazar: () => void;
+}) {
   return (
-    <li className="rounded-2xl bg-white p-4 ring-1 ring-stone-200">
-      <p className="text-lg font-semibold">{props.titulo}</p>
-      <p className="text-sm text-stone-500">{props.detalle}</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Boton variante="claro" disabled={props.ocupado} onClick={props.alRechazar}>
-          Rechazar
-        </Boton>
-        <Boton disabled={props.ocupado} onClick={props.alAprobar}>
-          Aprobar
-        </Boton>
-      </div>
+    <li>
+      <Caja className="flex items-center gap-3 p-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-[var(--acento-tinta)]">
+          <Icono nombre={props.icono} className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{props.titulo}</p>
+          <p className="truncate text-sm text-stone-500">{props.detalle}</p>
+          {props.nota && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-700">
+              <Icono nombre="alerta" className="h-3.5 w-3.5" />
+              {props.nota}
+            </p>
+          )}
+        </div>
+        <BotonIcono icono="cruz" etiqueta="Rechazar" disabled={props.ocupado} onClick={props.alRechazar} />
+        <BotonIcono icono="check" etiqueta="Aprobar" variante="marca" disabled={props.ocupado} onClick={props.alAprobar} />
+      </Caja>
     </li>
   );
 }
 
-function Contador({ valor, texto }: { valor: number | undefined; texto: string }) {
+function Contador({ icono, valor, texto }: { icono: NombreIcono; valor: number | undefined; texto: string }) {
   return (
-    <div className="rounded-2xl bg-white p-4 text-center ring-1 ring-stone-200">
-      <p className="text-2xl font-black">{valor ?? '–'}</p>
+    <Caja className="p-4">
+      <Icono nombre={icono} className="h-5 w-5 text-[var(--acento-tinta)]" />
+      <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight">{valor ?? '–'}</p>
       <p className="text-xs text-stone-500">{texto}</p>
-    </div>
+    </Caja>
   );
 }

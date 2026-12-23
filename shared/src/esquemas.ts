@@ -24,6 +24,17 @@ export const urlHttpsSchema = z
   .string()
   .check(z.trim(), z.maxLength(500), z.regex(/^https:\/\/[^\s]+$/, 'El logo tiene que ser un link que empiece con https://'));
 
+/** Logo subido desde el panel: imagen chica (el navegador la achica a 256 px) guardada como data URL. Nunca SVG. */
+export const LOGO_MAX_CARACTERES = 150_000;
+export const logoArchivoSchema = z
+  .string()
+  .check(
+    z.maxLength(LOGO_MAX_CARACTERES, 'El logo es muy pesado'),
+    z.regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, 'El logo tiene que ser una imagen PNG, JPG o WebP'),
+  );
+/** El logo puede ser un archivo subido o un link https (lo usa el script de alta). */
+export const logoSchema = z.union([logoArchivoSchema, urlHttpsSchema]);
+
 export const registroSchema = z.object({
   nombre: texto(80),
   telefono: telefonoSchema,
@@ -35,22 +46,50 @@ export const recuperacionSchema = z.object({ telefono: telefonoSchema });
 
 export const mensajesSchema = z.object({ acepta: z.boolean() });
 
+/** Alta que hace el propio comercio desde /alta. El resto (colores, logo, parciales) se completa en Ajustes. */
+export const altaPublicaSchema = z.object({
+  nombre: texto(80),
+  rubro: texto(60),
+  premio: texto(120),
+  metaSellos: entero(1, 50),
+  turnstile: z.optional(z.string().check(z.maxLength(2048))),
+});
+export type AltaPublica = z.output<typeof altaPublicaSchema>;
+
+export const claveRescateSchema = z.object({ clave: z.string().check(z.minLength(20), z.maxLength(60)) });
+
+export const canjeSchema = z.object({ hito: z.optional(entero(1, 49)) });
+
 export const canjeLinkSchema = z.object({ token: z.string().check(z.minLength(20), z.maxLength(100)) });
 
 export const comercioDatosSchema = z.object({
   nombre: texto(80),
   rubro: texto(60),
   colorPrimario: colorSchema,
-  logoUrl: z.nullable(urlHttpsSchema),
+  colorSecundario: z._default(z.nullable(colorSchema), null),
+  logoUrl: z.nullable(logoSchema),
 });
 export type ComercioDatos = z.output<typeof comercioDatosSchema>;
 
-export const programaSchema = z.object({
-  metaSellos: entero(1, 50),
-  premio: texto(120),
-  diasParaRecordar: entero(1, 365),
-  mensajeRecordatorio: texto(500),
-});
+export const premioParcialSchema = z.object({ sellos: entero(1, 49), premio: texto(120) });
+
+export const programaSchema = z
+  .object({
+    metaSellos: entero(1, 50),
+    premio: texto(120),
+    // Hasta 2 parciales: con el final, 3 premios (MAX_PREMIOS).
+    premiosParciales: z._default(z.array(premioParcialSchema).check(z.maxLength(2, 'Como mucho 3 premios')), []),
+    diasParaRecordar: entero(1, 365),
+    mensajeRecordatorio: texto(500),
+  })
+  .check(
+    z.refine((p) => p.premiosParciales.every((x) => x.sellos < p.metaSellos), {
+      message: 'Los premios parciales tienen que pedir menos sellos que el premio final',
+    }),
+    z.refine((p) => new Set(p.premiosParciales.map((x) => x.sellos)).size === p.premiosParciales.length, {
+      message: 'Hay dos premios con la misma cantidad de sellos',
+    }),
+  );
 export type ProgramaDatos = z.output<typeof programaSchema>;
 
 export const configuracionSchema = z.object({
@@ -64,6 +103,8 @@ export const altaComercioSchema = z.object({
   programa: programaSchema,
 });
 export type AltaComercio = z.output<typeof altaComercioSchema>;
+/** Lo que se le pasa al alta: los premios parciales son opcionales. */
+export type AltaComercioEntrada = z.input<typeof altaComercioSchema>;
 
 export const uuidSchema = z.string().check(z.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));
 
@@ -72,9 +113,12 @@ const NOMBRES_CAMPOS: Record<string, string> = {
   telefono: 'el celular',
   rubro: 'el rubro',
   colorPrimario: 'el color',
+  colorSecundario: 'el color secundario',
   logoUrl: 'el logo',
   metaSellos: 'los sellos para el premio',
   premio: 'el premio',
+  premiosParciales: 'los premios',
+  sellos: 'los sellos del premio',
   diasParaRecordar: 'los días para recordar',
   mensajeRecordatorio: 'el mensaje de recordatorio',
   slug: 'el slug',

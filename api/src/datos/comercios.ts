@@ -1,12 +1,16 @@
 import { sql } from 'drizzle-orm';
-import type { AltaComercio, ComercioPublico, Configuracion, ComercioDatos, ProgramaDatos } from '@ritorna/shared';
+import type { AltaComercio, ComercioPublico, Configuracion, ComercioDatos, PremioParcial, ProgramaDatos } from '@ritorna/shared';
+
 import { filas, type Db } from './db.ts';
+
+/** Se guardan de menor a mayor y solo con los campos conocidos. */
+const ordenarParciales = (p: PremioParcial[]) => p.map(({ sellos, premio }) => ({ sellos, premio })).sort((a, b) => a.sellos - b.sellos);
 
 export async function buscarPublicoPorSlug(db: Db, slug: string): Promise<(ComercioPublico & { id: string }) | null> {
   const r = await filas<ComercioPublico & { id: string }>(
     db,
-    sql`select c.id, c.slug, c.nombre, c.rubro, c.color_primario as "colorPrimario", c.logo_url as "logoUrl",
-               p.meta_sellos as "metaSellos", p.premio
+    sql`select c.id, c.slug, c.nombre, c.rubro, c.color_primario as "colorPrimario", c.color_secundario as "colorSecundario", c.logo_url as "logoUrl",
+               p.meta_sellos as "metaSellos", p.premio, p.premios_parciales as "premiosParciales"
         from comercio c join programa p on p.comercio_id = c.id
         where c.slug = ${slug} and c.activo`,
   );
@@ -20,12 +24,12 @@ export async function buscarIdPorSlug(db: Db, slug: string): Promise<{ id: strin
 
 export async function obtenerConfiguracion(db: Db, comercioId: string): Promise<Configuracion | null> {
   const r = await filas<{
-    slug: string; nombre: string; rubro: string; colorPrimario: string; logoUrl: string | null;
-    metaSellos: number; premio: string; diasParaRecordar: number; mensajeRecordatorio: string;
+    slug: string; nombre: string; rubro: string; colorPrimario: string; colorSecundario: string | null; logoUrl: string | null;
+    metaSellos: number; premio: string; premiosParciales: PremioParcial[]; diasParaRecordar: number; mensajeRecordatorio: string;
   }>(
     db,
-    sql`select c.slug, c.nombre, c.rubro, c.color_primario as "colorPrimario", c.logo_url as "logoUrl",
-               p.meta_sellos as "metaSellos", p.premio, p.dias_para_recordar as "diasParaRecordar",
+    sql`select c.slug, c.nombre, c.rubro, c.color_primario as "colorPrimario", c.color_secundario as "colorSecundario", c.logo_url as "logoUrl",
+               p.meta_sellos as "metaSellos", p.premio, p.premios_parciales as "premiosParciales", p.dias_para_recordar as "diasParaRecordar",
                p.mensaje_recordatorio as "mensajeRecordatorio"
         from comercio c join programa p on p.comercio_id = c.id
         where c.id = ${comercioId}`,
@@ -33,10 +37,11 @@ export async function obtenerConfiguracion(db: Db, comercioId: string): Promise<
   const f = r[0];
   if (!f) return null;
   return {
-    comercio: { slug: f.slug, nombre: f.nombre, rubro: f.rubro, colorPrimario: f.colorPrimario, logoUrl: f.logoUrl },
+    comercio: { slug: f.slug, nombre: f.nombre, rubro: f.rubro, colorPrimario: f.colorPrimario, colorSecundario: f.colorSecundario, logoUrl: f.logoUrl },
     programa: {
       metaSellos: f.metaSellos,
       premio: f.premio,
+      premiosParciales: f.premiosParciales,
       diasParaRecordar: f.diasParaRecordar,
       mensajeRecordatorio: f.mensajeRecordatorio,
     },
@@ -53,27 +58,30 @@ export async function actualizarConfiguracion(
   await db.execute(sql`
     with c as (
       update comercio set nombre = ${comercioDatos.nombre}, rubro = ${comercioDatos.rubro},
-        color_primario = ${comercioDatos.colorPrimario}, logo_url = ${comercioDatos.logoUrl}
+        color_primario = ${comercioDatos.colorPrimario}, color_secundario = ${comercioDatos.colorSecundario},
+        logo_url = ${comercioDatos.logoUrl}
       where id = ${comercioId}
       returning id
     )
     update programa set meta_sellos = ${prog.metaSellos}, premio = ${prog.premio},
+      premios_parciales = ${JSON.stringify(ordenarParciales(prog.premiosParciales))}::jsonb,
       dias_para_recordar = ${prog.diasParaRecordar}, mensaje_recordatorio = ${prog.mensajeRecordatorio}
     where comercio_id in (select id from c)`);
 }
 
 /** Alta de comercio con su programa, en una sola sentencia. */
-export async function crearComercio(db: Db, alta: AltaComercio): Promise<string> {
+export async function crearComercio(db: Db, alta: AltaComercio, rescateHash: string | null = null): Promise<string> {
   const { comercio: c, programa: p } = alta;
   const r = await filas<{ id: string }>(
     db,
     sql`with c as (
-          insert into comercio (slug, nombre, rubro, color_primario, logo_url)
-          values (${alta.slug}, ${c.nombre}, ${c.rubro}, ${c.colorPrimario}, ${c.logoUrl})
+          insert into comercio (slug, nombre, rubro, color_primario, color_secundario, logo_url, rescate_hash)
+          values (${alta.slug}, ${c.nombre}, ${c.rubro}, ${c.colorPrimario}, ${c.colorSecundario}, ${c.logoUrl}, ${rescateHash})
           returning id
         )
-        insert into programa (comercio_id, meta_sellos, premio, dias_para_recordar, mensaje_recordatorio)
-        select id, ${p.metaSellos}, ${p.premio}, ${p.diasParaRecordar}, ${p.mensajeRecordatorio} from c
+        insert into programa (comercio_id, meta_sellos, premio, premios_parciales, dias_para_recordar, mensaje_recordatorio)
+        select id, ${p.metaSellos}, ${p.premio}, ${JSON.stringify(ordenarParciales(p.premiosParciales))}::jsonb,
+          ${p.diasParaRecordar}, ${p.mensajeRecordatorio} from c
         returning comercio_id as id`,
   );
   return r[0]!.id;

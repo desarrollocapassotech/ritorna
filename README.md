@@ -37,7 +37,7 @@ Requisitos: Node 22.18 o más nuevo y pnpm 10.
 ```bash
 pnpm install
 pnpm test        # tests con PGlite (PostgreSQL en memoria): no hace falta base
-pnpm typecheck
+pnpm lint        # typecheck + reglas del proyecto (sin fetch fuera de repos, sin logs sin revisar, sin URL fija)
 pnpm --filter @ritorna/api medir   # CPU de los endpoints principales
 ```
 
@@ -51,7 +51,7 @@ Se corren con las variables de `api/.env.<ENTORNO>` (ver `api/.env.ejemplo`):
 # Alta de comercio con su programa: imprime el primer link de acceso (vence en 24 h, un solo uso)
 ENTORNO=produccion pnpm --filter @ritorna/api alta-comercio -- --slug peluqueria-x --nombre "Peluquería X" \
   --rubro "Peluquería" --color "#7c3aed" --meta 8 --premio "Un corte gratis" --dias 30 \
-  --mensaje "Hola {nombre}! Hace {dias} días que no pasás por {comercio}."
+  --mensaje "¡Hola {nombre}! Te esperamos en {comercio}: {progreso}."
 
 ENTORNO=produccion pnpm --filter @ritorna/api nuevo-link -- --slug peluqueria-x       # link nuevo
 ENTORNO=produccion pnpm --filter @ritorna/api cerrar-sesiones -- --slug peluqueria-x  # cierra todas las sesiones

@@ -8,6 +8,27 @@
       "when": 1798027832397,
       "tag": "0000_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798046383619,
+      "tag": "0001_certain_synch",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798048012701,
+      "tag": "0002_robust_kronos",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798048608118,
+      "tag": "0003_lovely_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

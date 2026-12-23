@@ -5,9 +5,17 @@ Hay **una sola base de datos: producción**. No hay base ni Worker de prueba.
 | Entorno | Dónde corre | Base | Comando |
 | --- | --- | --- | --- |
 | local | tu máquina (`pnpm dev`) | la que pongas en `api/.dev.vars` (ver abajo) | `pnpm dev` |
-| produccion | `ritorna.com.ar` | proyecto `ritorna` de Neon, rama `produccion` | `pnpm --filter @ritorna/api deploy:produccion` |
+| produccion | `ritorna.com.ar` (presentación) y `app.ritorna.com.ar` (app) | proyecto `ritorna` de Neon, rama `produccion` | `pnpm --filter @ritorna/api deploy:produccion` |
 
-Todo se configura en `api/wrangler.jsonc`: el nivel de arriba es el local y `env.produccion` el de producción, cada uno con sus variables (`ENTORNO`, `URL_PUBLICA`, `WHATSAPP_CONTACTO`), sus límites de pedidos y su secreto `DATABASE_URL`. El frontend toma `WHATSAPP_CONTACTO` del mismo archivo al compilar (`vite build --mode produccion`). La URL pública nunca está escrita en el código: sale de `URL_PUBLICA`.
+Todo se configura en `api/wrangler.jsonc`: el nivel de arriba es el local y `env.produccion` el de producción, cada uno con sus variables (`ENTORNO`, `URL_PUBLICA`, `URL_SITIO`, `WHATSAPP_CONTACTO`, `TURNSTILE_SITEKEY`), sus límites de pedidos y su secreto `DATABASE_URL`. El frontend toma `WHATSAPP_CONTACTO` del mismo archivo al compilar (`vite build --mode produccion`). La URL pública nunca está escrita en el código: sale de `URL_PUBLICA`.
+
+## Dominios
+
+- `ritorna.com.ar` (`URL_SITIO`): solo la página de presentación. Cualquier otra ruta redirige (301) al mismo camino en la app.
+- `app.ritorna.com.ar` (`URL_PUBLICA`): tarjetas de clientes (`/c/...`), panel (`/admin`), alta (`/alta`), entrada (`/entrar`) y la API. La raíz lleva al panel. Los QR y los links de acceso usan este dominio.
+- `admin.ritorna.com.ar`: reservado para el administrador de comercios (todavía no existe).
+
+Los dos dominios los atiende el mismo Worker (`routes` en `env.produccion`), que decide por el host. En local todo corre en `localhost:5173`.
 
 ## Neon (ya creado)
 
@@ -57,26 +65,27 @@ Migraciones nuevas: `pnpm --filter @ritorna/api db:generar` y después `ENTORNO=
 
 ## Cloudflare: publicar
 
-Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://ritorna.com.ar/api/salud` responda. La primera vez wrangler crea el namespace de KV `NOVEDADES` y el dominio con su certificado.
+Se publica con el workflow **Publicar** de GitHub Actions (`.github/workflows/publicar.yml`), a mano y solo desde `main`. Corre los tests, compila la web, publica el Worker con `wrangler deploy --env produccion`, sube los secretos del Worker y comprueba que `https://app.ritorna.com.ar/api/salud` y `https://ritorna.com.ar/` respondan. La primera vez wrangler crea el namespace de KV `NOVEDADES` y los dos dominios con sus registros DNS y certificados.
 
 Antes de la primera vez:
 
-1. `ritorna.com.ar` tiene que ser una zona activa en la cuenta de Cloudflare, sin un registro CNAME en `ritorna.com.ar` (lo crea el deploy).
+1. `ritorna.com.ar` tiene que ser una zona activa en la cuenta de Cloudflare, sin registros CNAME en `ritorna.com.ar` ni en `app.ritorna.com.ar` (los crea el deploy).
 2. En Cloudflare, crear un token de API con la plantilla "Edit Cloudflare Workers", elegir la cuenta y la zona `ritorna.com.ar`, y sumarle el permiso Zone · DNS · Edit.
 3. En GitHub, repo `ritorna` → Settings → Secrets and variables → Actions, cargar:
    - `CLOUDFLARE_API_TOKEN`: el token.
    - `CLOUDFLARE_ACCOUNT_ID`: el id de la cuenta (panel de Cloudflare, columna derecha de la zona o en Workers).
    - `DATABASE_URL`: la cadena con pooling de Neon (proyecto `ritorna` → Connect → rama `produccion`, base `ritorna`).
    - `SECRETO_PANEL`: un texto largo al azar, por ejemplo la salida de `openssl rand -base64 32`.
-4. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
+4. Para que los comercios se den de alta solos: en Cloudflare → Turnstile, crear un widget para `app.ritorna.com.ar` (sin `localhost`). Su sitekey va en `env.produccion.vars.TURNSTILE_SITEKEY` de `api/wrangler.jsonc` y su secreto en el secreto de GitHub `TURNSTILE_SECRETO`. Sin el secreto, `/alta` responde que no está disponible.
+5. Opcional: el celular de contacto de la home en `env.produccion.vars.WHATSAPP_CONTACTO` de `api/wrangler.jsonc` (formato `549...`).
 
 También se puede publicar desde una máquina con `wrangler login`, `wrangler secret put DATABASE_URL --env produccion`, `wrangler secret put SECRETO_PANEL --env produccion` y `pnpm --filter @ritorna/api deploy:produccion`.
 
-Plan gratis de Workers: 100.000 solicitudes por día y 10 ms de CPU por solicitud. Solo `/api/*`, `/admin`, `/entrar` y `/c/*` pasan por el Worker (para agregar `X-Robots-Tag`); el resto se sirve como archivo estático. Los límites de pedidos usan el binding `ratelimits` de Workers, que cuenta por ubicación de Cloudflare y es aproximado.
+Plan gratis de Workers: 100.000 solicitudes por día y 10 ms de CPU por solicitud. Todo pasa por el Worker (decide por dominio y agrega `X-Robots-Tag`) salvo `/assets/*` y `/marca/*`, que se sirven directo como archivos estáticos. Los límites de pedidos usan el binding `ratelimits` de Workers, que cuenta por ubicación de Cloudflare y es aproximado.
 
 ## Primer comercio
 
-Con `api/.env.produccion` (copiá `api/.env.ejemplo`, `ENTORNO=produccion`, la cadena de Neon y `URL_PUBLICA=https://ritorna.com.ar`):
+Con `api/.env.produccion` (copiá `api/.env.ejemplo`, `ENTORNO=produccion`, la cadena de Neon y `URL_PUBLICA=https://app.ritorna.com.ar`). Los comercios ya pueden darse de alta solos en `/alta`; el script queda para casos especiales:
 
 ```bash
 ENTORNO=produccion pnpm --filter @ritorna/api alta-comercio -- --slug <slug> --nombre "<nombre>" --rubro "<rubro>" \

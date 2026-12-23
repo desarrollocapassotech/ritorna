@@ -18,7 +18,7 @@ export async function leerNovedad(env: Bindings, db: Db, comercioId: string): Pr
   if (env.NOVEDADES) return Number((await env.NOVEDADES.get(clave(comercioId), { cacheTtl: 30 })) ?? 0);
   // En producción nunca se cae a la base: el sondeo cada 15 s la mantendría despierta todo el día.
   if (env.ENTORNO === 'produccion') {
-    console.error('novedades: falta el binding NOVEDADES');
+    console.error('novedades: falta el binding NOVEDADES'); // log-seguro
     return 0;
   }
   const r = await filas<{ ultima: string | null }>(

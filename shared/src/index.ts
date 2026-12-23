@@ -1,4 +1,5 @@
 export * from './marca.ts';
+export * from './color.ts';
 export * from './fechas.ts';
 export * from './telefono.ts';
 export * from './reglas.ts';

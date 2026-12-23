@@ -1,0 +1,1 @@
+ALTER TABLE "comercio" ADD COLUMN "color_secundario" text;

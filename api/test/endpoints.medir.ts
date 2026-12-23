@@ -40,7 +40,7 @@ it('endpoints principales por debajo de 10 ms de CPU', async () => {
     reloj,
     {
       slug: 'pelu',
-      comercio: { nombre: 'Pelu', rubro: 'Peluquería', colorPrimario: '#111111', logoUrl: null },
+      comercio: { nombre: 'Pelu', rubro: 'Peluquería', colorPrimario: '#111111', colorSecundario: null, logoUrl: null },
       programa: { metaSellos: 8, premio: 'Corte', diasParaRecordar: 30, mensajeRecordatorio: 'Hola {nombre}' },
     },
     URL_PUBLICA,

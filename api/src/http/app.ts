@@ -2,6 +2,9 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
   canjeLinkSchema,
+  canjeSchema,
+  altaPublicaSchema,
+  claveRescateSchema,
   configuracionSchema,
   mensajesSchema,
   recuperacionSchema,
@@ -13,6 +16,7 @@ import {
 } from '@ritorna/shared';
 import { crearDb, type Db } from '../datos/db.ts';
 import * as acceso from '../dominio/acceso.ts';
+import { verificarTurnstile } from '../seguridad/turnstile.ts';
 import * as clientes from '../dominio/clientes.ts';
 import * as comercios from '../dominio/comercios.ts';
 import { ErrorDominio, type CodigoError } from '../dominio/errores.ts';
@@ -47,8 +51,24 @@ export function crearApp(dep: Dependencias = {}) {
   app.onError((e, c) => {
     if (e instanceof ErrorDominio) return c.json({ error: e.codigo, mensaje: e.message }, ESTADO_HTTP[e.codigo]);
     // Nunca se registran teléfonos ni tokens: solo el tipo de error y la ruta.
-    console.error('error', c.req.method, c.req.path.replace(/[0-9a-f-]{36}/g, ':id'), e instanceof Error ? e.name : typeof e);
+    console.error('error', c.req.method, c.req.path.replace(/[0-9a-f-]{36}/g, ':id'), e instanceof Error ? e.name : typeof e); // log-seguro: método, ruta sin ids y tipo de error
     return c.json({ error: 'interno', mensaje: 'Algo salió mal. Probá de nuevo en un rato.' }, 500);
+  });
+
+  // ---------- Dominios: la presentación en URL_SITIO, todo lo demás en URL_PUBLICA ----------
+  app.use('*', async (c, next) => {
+    const url = new URL(c.req.url);
+    const deApp = new URL(c.env.URL_PUBLICA);
+    const sitio = c.env.URL_SITIO ? new URL(c.env.URL_SITIO) : null;
+    if (sitio && url.host === sitio.host && url.host !== deApp.host) {
+      // En el sitio solo vive la home (y sus archivos); el resto se va a la app con el mismo camino.
+      if (url.pathname === '/' || url.pathname === '/robots.txt') return next();
+      if (c.req.method === 'GET' || c.req.method === 'HEAD') return c.redirect(`${deApp.origin}${url.pathname}${url.search}`, 301);
+      return c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404);
+    }
+    // La raíz de la app es el panel; la presentación queda en el sitio.
+    if (sitio && url.host === deApp.host && url.pathname === '/') return c.redirect('/admin', 302);
+    return next();
   });
 
   // ---------- Páginas que no se indexan ----------
@@ -64,6 +84,7 @@ export function crearApp(dep: Dependencias = {}) {
   app.get('/admin', sinIndexar);
   app.get('/admin/*', sinIndexar);
   app.get('/entrar', sinIndexar);
+  app.get('/alta', sinIndexar);
   app.get('/c/*', sinIndexar);
 
   // ---------- API ----------
@@ -86,7 +107,7 @@ export function crearApp(dep: Dependencias = {}) {
         return c.json({ error: 'origen_invalido', mensaje: 'Origen no permitido' }, 403);
       }
     }
-    await next();
+    return next();
   });
 
   // Para monitores: responde sin tocar la base. Nunca apuntar un monitor a un endpoint que la consulte.
@@ -99,11 +120,16 @@ export function crearApp(dep: Dependencias = {}) {
     if (!success) throw new ErrorDominio('limite', 'Demasiados pedidos. Esperá un minuto y probá de nuevo.');
   };
 
+  // Tope para cualquier cuerpo JSON (el más grande es la configuración con el logo, ~150 KB).
+  const MAX_CUERPO = 200_000;
   const leer = async <T>(c: Context<Entorno>, schema: Parameters<typeof validar<T>>[0]): Promise<T> => {
     let cuerpo: unknown;
     try {
-      cuerpo = await c.req.json();
-    } catch {
+      const texto = await c.req.text();
+      if (texto.length > MAX_CUERPO) throw new ErrorDominio('datos_invalidos', 'Los datos son muy pesados');
+      cuerpo = JSON.parse(texto);
+    } catch (e) {
+      if (e instanceof ErrorDominio) throw e;
       throw new ErrorDominio('datos_invalidos', 'Datos inválidos');
     }
     const r = validar(schema, cuerpo);
@@ -165,7 +191,44 @@ export function crearApp(dep: Dependencias = {}) {
   api.post('/acceso/entrar', async (c) => {
     await limitar(c, c.env.LIMITE_ACCESO, 'acceso');
     const { token } = await leer(c, canjeLinkSchema);
-    const r = await acceso.entrarConLink(c.var.db, c.var.reloj, token, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
+    const r = await acceso.entrarConLink(
+      c.var.db,
+      c.var.reloj,
+      token,
+      acceso.nombreDeDispositivo(c.req.header('User-Agent')),
+      getCookie(c, COOKIE_SESION),
+    );
+    ponerCookie(c, r.sesionToken);
+    return c.json({ ok: true });
+  });
+
+  // ----- Público: el comercio se da de alta solo -----
+  api.post('/acceso/alta', async (c) => {
+    await limitar(c, c.env.LIMITE_ACCESO, 'alta');
+    const datos = await leer(c, altaPublicaSchema);
+    const secreto = c.env.TURNSTILE_SECRETO;
+    if (secreto) {
+      if (!(await verificarTurnstile(secreto, datos.turnstile, c.req.header('CF-Connecting-IP'))))
+        throw new ErrorDominio('no_autorizado', 'No pudimos verificar que no seas un robot. Probá de nuevo.');
+    } else if (c.env.ENTORNO === 'produccion') {
+      throw new ErrorDominio('conflicto', 'El alta no está disponible por ahora');
+    }
+    const r = await comercios.altaPublica(c.var.db, c.var.reloj, datos, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
+    ponerCookie(c, r.sesionToken);
+    return c.json({ claveRescate: r.claveRescate }, 201);
+  });
+
+  // ----- Público: entrar con la clave de rescate -----
+  api.post('/acceso/rescate', async (c) => {
+    await limitar(c, c.env.LIMITE_ACCESO, 'acceso');
+    const { clave } = await leer(c, claveRescateSchema);
+    const r = await acceso.entrarConClave(
+      c.var.db,
+      c.var.reloj,
+      clave,
+      acceso.nombreDeDispositivo(c.req.header('User-Agent')),
+      getCookie(c, COOKIE_SESION),
+    );
     ponerCookie(c, r.sesionToken);
     return c.json({ ok: true });
   });
@@ -214,9 +277,10 @@ export function crearApp(dep: Dependencias = {}) {
         slug: conf.comercio.slug,
         nombre: conf.comercio.nombre,
         colorPrimario: conf.comercio.colorPrimario,
+        colorSecundario: conf.comercio.colorSecundario,
         logoUrl: conf.comercio.logoUrl,
       },
-      programa: { metaSellos: conf.programa.metaSellos, premio: conf.programa.premio },
+      programa: { metaSellos: conf.programa.metaSellos, premio: conf.programa.premio, premiosParciales: conf.programa.premiosParciales },
       urlPublica: c.env.URL_PUBLICA,
     };
     return c.json(r);
@@ -260,9 +324,11 @@ export function crearApp(dep: Dependencias = {}) {
     return c.json({ ok: true }, 201);
   });
 
-  panel.post('/clientes/:id/canjes', async (c) =>
-    c.json(await clientes.canjear(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id')), 201),
-  );
+  // Sin cuerpo: premio final. Con { hito }: el premio parcial de esa cantidad de sellos.
+  panel.post('/clientes/:id/canjes', async (c) => {
+    const { hito } = (await c.req.text()).trim() === '' ? { hito: undefined } : await leer(c, canjeSchema);
+    return c.json(await clientes.canjear(c.var.db, c.var.reloj, comercioId(c), idParam(c, 'id'), hito ?? null), 201);
+  });
 
   panel.delete('/clientes/:id', async (c) => {
     await clientes.eliminarCliente(c.var.db, comercioId(c), idParam(c, 'id'));
@@ -295,15 +361,22 @@ export function crearApp(dep: Dependencias = {}) {
     c.json({ link: await acceso.generarLinkAcceso(c.var.db, c.var.reloj, comercioId(c), c.env.URL_PUBLICA) }, 201),
   );
 
+  panel.post('/rescate', async (c) =>
+    c.json({ clave: await acceso.nuevaClaveRescate(c.var.db, comercioId(c)) }, 201),
+  );
+
   api.route('/panel', panel);
   api.all('*', (c) => c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404));
   app.route('/api', api);
+
+  // Lo que no es de la API ni de las páginas de arriba (la home, robots.txt): archivos estáticos.
+  app.get('*', async (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.notFound()));
   return app;
 }
 
 /** Corre la promesa después de responder (waitUntil); en tests, la espera. */
 async function enSegundoPlano(c: Context<Entorno>, p: Promise<unknown>) {
-  const segura = p.catch((e) => console.error('novedades', e instanceof Error ? e.name : typeof e));
+  const segura = p.catch((e) => console.error('novedades', e instanceof Error ? e.name : typeof e)); // log-seguro
   try {
     c.executionCtx.waitUntil(segura);
   } catch {

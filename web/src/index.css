@@ -2,11 +2,36 @@
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Paleta de Ritorna, tomada del logo: marrón oscuro, naranja terracota y crema. */
+  --color-tinta: #1c1917;
+  --color-cafe: #3a2a24;
+  --color-ladrillo: #e0622a;
+  --color-ladrillo-oscuro: #b8481a;
+  --color-crema: #fdf6e9;
 }
 
 :root {
   /* Color del comercio; las pantallas del cliente y del panel lo pisan. */
-  --marca: #111827;
+  --marca: #1c1917;
+  --marca-texto: #ffffff;
+  --marca-tinta: #1c1917;
+  --acento: #1c1917;
+  --acento-texto: #ffffff;
+  --acento-tinta: #1c1917;
+}
+
+@keyframes bajar {
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+
+@keyframes subir {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
 }
 
 @media print {

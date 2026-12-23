@@ -2,3 +2,5 @@
 DATABASE_URL=postgresql://usuario:clave@ep-xxxx-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require
 # Cualquier texto largo al azar (por ejemplo: openssl rand -base64 32). Firma los tickets de novedades del panel.
 SECRETO_PANEL=cambiar-por-un-texto-largo-al-azar
+# Turnstile en local: el secreto de prueba de Cloudflare que siempre pasa (va con la sitekey de prueba de wrangler.jsonc).
+TURNSTILE_SECRETO=1x0000000000000000000000000000000AA

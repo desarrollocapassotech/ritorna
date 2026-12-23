@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import type { ComercioPublico } from '@ritorna/shared/web';
 import { clienteFinalRepo } from '../../repos/clienteFinal.ts';
 import { mensajeDeError } from '../../repos/http.ts';
-import { Aviso, Boton, Campo } from '../../componentes/ui.tsx';
+import { Aviso, BarraAccion, Boton, Campo, Interruptor } from '../../componentes/ui.tsx';
+import { Icono } from '../../componentes/iconos.tsx';
 
 export function Registro({
   slug,
@@ -18,7 +19,7 @@ export function Registro({
   const [modo, setModo] = useState<'registro' | 'recuperar'>('registro');
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [acepta, setAcepta] = useState(false);
+  const [acepta, setAcepta] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,49 +40,51 @@ export function Registro({
 
   return (
     <form onSubmit={enviar} className="space-y-4">
-      <div className="rounded-2xl bg-[var(--marca)] p-5 text-white">
-        <p className="text-sm opacity-80">Juntá {comercio.metaSellos} sellos y ganá</p>
-        <p className="text-2xl font-bold">{comercio.premio}</p>
+      <div className="flex items-center gap-4 rounded-3xl bg-[var(--marca)] p-5 text-[var(--marca-texto)] shadow-lg shadow-black/10">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--marca-texto)]/15">
+          <Icono nombre="premio" className="h-7 w-7" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-medium opacity-80">Juntá {comercio.metaSellos} sellos y ganá</p>
+          <p className="text-xl font-bold leading-tight tracking-tight">{comercio.premio}</p>
+        </div>
       </div>
       {aviso && <Aviso tipo="info">{aviso}</Aviso>}
-      <h2 className="pt-2 text-xl font-bold">{modo === 'registro' ? 'Sacá tu tarjeta' : 'Recuperá tu tarjeta'}</h2>
       {modo === 'registro' && (
-        <Campo etiqueta="Tu nombre" required maxLength={80} autoComplete="given-name" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        <Campo etiqueta="Nombre" icono="clientes" required maxLength={80} autoComplete="given-name" value={nombre} onChange={(e) => setNombre(e.target.value)} />
       )}
       <Campo
-        etiqueta="Tu celular"
+        etiqueta="Celular"
+        icono="celular"
         required
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"
-        placeholder="Ej: 343 412 3456"
+        placeholder="343 412 3456"
         value={telefono}
         onChange={(e) => setTelefono(e.target.value)}
       />
-      {modo === 'registro' && (
-        <label className="flex items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
-          <input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--marca)]" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-          <span className="text-sm text-stone-700">Acepto que {comercio.nombre} me escriba por WhatsApp para recordarme volver.</span>
-        </label>
-      )}
-      <p className="text-xs text-stone-500">
-        {comercio.nombre} usa tu nombre y celular solo para tu tarjeta de sellos
-        {modo === 'registro' ? ' y, si aceptás, para escribirte por WhatsApp.' : '.'}
+      {modo === 'registro' && <Interruptor icono="whatsapp" texto="Avisos por WhatsApp" activo={acepta} alCambiar={setAcepta} />}
+      <p className="flex items-center gap-2 px-1 text-xs text-stone-500">
+        <Icono nombre="candado" className="h-4 w-4" />
+        Tus datos son solo para tu tarjeta{modo === 'registro' ? ' y, si aceptás, para avisarte.' : '.'}
       </p>
       {error && <Aviso>{error}</Aviso>}
-      <Boton type="submit" grande className="w-full" disabled={enviando}>
-        {enviando ? 'Enviando…' : modo === 'registro' ? 'Crear mi tarjeta' : 'Recuperar mi tarjeta'}
-      </Boton>
-      <button
-        type="button"
-        className="w-full py-2 text-sm text-stone-600 underline"
-        onClick={() => {
-          setModo(modo === 'registro' ? 'recuperar' : 'registro');
-          setError('');
-        }}
-      >
-        {modo === 'registro' ? 'Ya tengo tarjeta en otro celular o navegador' : 'Soy nuevo, quiero mi tarjeta'}
-      </button>
+      <BarraAccion>
+        <Boton type="submit" grande icono={modo === 'registro' ? 'sello' : 'celular'} className="w-full" disabled={enviando}>
+          {enviando ? 'Enviando…' : modo === 'registro' ? 'Crear mi tarjeta' : 'Recuperar mi tarjeta'}
+        </Boton>
+        <button
+          type="button"
+          className="w-full py-2.5 text-sm font-medium text-stone-500 transition hover:text-tinta"
+          onClick={() => {
+            setModo(modo === 'registro' ? 'recuperar' : 'registro');
+            setError('');
+          }}
+        >
+          {modo === 'registro' ? '¿Ya tenés tarjeta?' : 'Soy nuevo'}
+        </button>
+      </BarraAccion>
     </form>
   );
 }

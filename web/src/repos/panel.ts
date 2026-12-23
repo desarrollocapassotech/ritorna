@@ -14,11 +14,15 @@ import { pedir } from './http.ts';
 
 export const accesoRepo = {
   entrar: (token: string) => pedir<{ ok: true }>('POST', '/acceso/entrar', { cuerpo: { token } }),
+  entrarConClave: (clave: string) => pedir<{ ok: true }>('POST', '/acceso/rescate', { cuerpo: { clave } }),
+  alta: (datos: { nombre: string; rubro: string; premio: string; metaSellos: number; turnstile?: string }) =>
+    pedir<{ claveRescate: string }>('POST', '/acceso/alta', { cuerpo: datos }),
 };
 
 export const panelRepo = {
   sesion: () => pedir<SesionPanel>('GET', '/panel/sesion'),
   salir: () => pedir<{ ok: true }>('POST', '/panel/salir'),
+  nuevaClaveRescate: () => pedir<{ clave: string }>('POST', '/panel/rescate'),
 
   pendientes: () => pedir<PendientesPanel>('GET', '/panel/pendientes'),
   /** Solo dice cuándo entró el último pedido. No despierta la base (usa el ticket, no la sesión). */
@@ -31,7 +35,9 @@ export const panelRepo = {
 
   clientes: (q: string) => pedir<ClienteFila[]>('GET', `/panel/clientes${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   sumarVisita: (id: string) => pedir<{ ok: true }>('POST', `/panel/clientes/${id}/visitas`),
-  canjear: (id: string) => pedir<{ numero: number; premio: string }>('POST', `/panel/clientes/${id}/canjes`),
+  /** Sin hito: premio final. Con hito: el premio parcial de esa cantidad de sellos. */
+  canjear: (id: string, hito?: number) =>
+    pedir<{ numero: number; premio: string }>('POST', `/panel/clientes/${id}/canjes`, hito === undefined ? {} : { cuerpo: { hito } }),
   eliminar: (id: string) => pedir<{ ok: true }>('DELETE', `/panel/clientes/${id}`),
 
   paraEscribir: () => pedir<Recordable[]>('GET', '/panel/recordatorios'),

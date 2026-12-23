@@ -15,10 +15,15 @@ export interface Almacen {
 
 export interface Bindings {
   DATABASE_URL: string;
+  /** Origen de la app (tarjetas, panel, alta). Con él se arman los links y se valida el Origin. */
   URL_PUBLICA: string;
+  /** Origen de la página de presentación. Si está y es otro host, ahí solo se sirve la home. */
+  URL_SITIO?: string;
   ENTORNO: 'desarrollo' | 'produccion';
   /** Secreto para firmar los tickets de novedades del panel. Sin él, el panel consulta la base. */
   SECRETO_PANEL?: string;
+  /** Secreto de Cloudflare Turnstile para el alta de comercios. En producción, sin él no hay alta. */
+  TURNSTILE_SECRETO?: string;
   NOVEDADES?: Almacen;
   ASSETS?: { fetch(req: Request | URL | string): Promise<Response> };
   LIMITE_LECTURA?: Limitador;

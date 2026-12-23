@@ -5,9 +5,27 @@ export interface ComercioPublico {
   nombre: string;
   rubro: string;
   colorPrimario: string;
+  colorSecundario: string | null;
   logoUrl: string | null;
   metaSellos: number;
   premio: string;
+  premiosParciales: PremioParcial[];
+}
+
+/** Premio intermedio: al llegar a `sellos` visitas, una vez por tarjeta. */
+export interface PremioParcial {
+  sellos: number;
+  premio: string;
+}
+
+export type EstadoHito = 'bloqueado' | 'disponible' | 'usado';
+
+/** Un premio de la tarjeta con su estado para este cliente. `final` es el que reinicia la tarjeta. */
+export interface Hito {
+  sellos: number;
+  premio: string;
+  final: boolean;
+  estado: EstadoHito;
 }
 
 export type EstadoDispositivo = 'pendiente' | 'activo' | 'rechazado';
@@ -29,12 +47,13 @@ export type Tarjeta =
       metaSellos: number;
       premio: string;
       premioDisponible: boolean;
+      hitos: Hito[];
       visitaHoy: EstadoVisita | null;
     };
 
 export interface SesionPanel {
-  comercio: { slug: string; nombre: string; colorPrimario: string; logoUrl: string | null };
-  programa: { metaSellos: number; premio: string };
+  comercio: { slug: string; nombre: string; colorPrimario: string; colorSecundario: string | null; logoUrl: string | null };
+  programa: { metaSellos: number; premio: string; premiosParciales: PremioParcial[] };
   urlPublica: string;
 }
 
@@ -81,6 +100,7 @@ export interface ClienteFila {
   telefono: string;
   aceptaMensajes: boolean;
   sellos: number;
+  hitos: Hito[];
   ultimaVisita: string | null;
   visitaHoy: EstadoVisita | null;
 }
@@ -101,11 +121,13 @@ export interface Configuracion {
     nombre: string;
     rubro: string;
     colorPrimario: string;
+    colorSecundario: string | null;
     logoUrl: string | null;
   };
   programa: {
     metaSellos: number;
     premio: string;
+    premiosParciales: PremioParcial[];
     diasParaRecordar: number;
     mensajeRecordatorio: string;
   };

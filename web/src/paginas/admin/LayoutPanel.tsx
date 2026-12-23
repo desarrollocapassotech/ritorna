@@ -6,13 +6,14 @@ import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { useSinIndexar } from '../../componentes/SinIndexar.tsx';
 import { Aviso, Boton, Cargando, conMarca, LogoRitorna } from '../../componentes/ui.tsx';
 import { ContextoPanel } from './contexto.ts';
+import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 
-const secciones = [
-  { a: '/admin', texto: 'Inicio', fin: true },
-  { a: '/admin/clientes', texto: 'Clientes' },
-  { a: '/admin/escribir', texto: 'Escribir' },
-  { a: '/admin/qr', texto: 'QR' },
-  { a: '/admin/configuracion', texto: 'Ajustes' },
+const secciones: { a: string; texto: string; icono: NombreIcono; fin?: boolean }[] = [
+  { a: '/admin', texto: 'Inicio', icono: 'inicio', fin: true },
+  { a: '/admin/clientes', texto: 'Clientes', icono: 'clientes' },
+  { a: '/admin/escribir', texto: 'Avisar', icono: 'whatsapp' },
+  { a: '/admin/qr', texto: 'QR', icono: 'qr' },
+  { a: '/admin/configuracion', texto: 'Ajustes', icono: 'ajustes' },
 ];
 
 export function LayoutPanel() {
@@ -52,17 +53,19 @@ export function LayoutPanel() {
   if (estado === 'cargando') return <Cargando />;
   if (estado === 'sin_sesion')
     return (
-      <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 px-6 text-center">
-        <LogoRitorna className="text-3xl" />
-        <h1 className="text-xl font-bold">Pedí un nuevo link de acceso</h1>
-        <p className="text-stone-600">Tu sesión en este dispositivo venció o se cerró. Con un link nuevo entrás de nuevo al panel.</p>
+      <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-5 px-6 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-100 text-stone-500">
+          <Icono nombre="candado" className="h-8 w-8" />
+        </span>
+        <h1 className="text-xl font-semibold tracking-tight">Pedí un nuevo link de acceso</h1>
+        <LogoRitorna className="h-6 opacity-60" />
       </main>
     );
   if (estado === 'error' || !sesion)
     return (
       <main className="mx-auto max-w-sm space-y-4 px-6 py-24">
         <Aviso>{error}</Aviso>
-        <Boton variante="oscuro" onClick={cargar}>
+        <Boton variante="oscuro" icono="refrescar" onClick={cargar}>
           Reintentar
         </Boton>
       </main>
@@ -70,27 +73,37 @@ export function LayoutPanel() {
 
   return (
     <ContextoPanel.Provider value={{ sesion, recargar: cargar }}>
-      <div style={conMarca(sesion.comercio.colorPrimario)} className="min-h-dvh pb-24">
-        <header className="no-imprimir sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
-          <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-            <span className="truncate font-bold">{sesion.comercio.nombre}</span>
-            <LogoRitorna className="text-sm text-stone-400" />
+      <div style={{ ...conMarca(sesion.comercio.colorPrimario, sesion.comercio.colorSecundario), '--alto-menu': '5.75rem' } as React.CSSProperties} className="min-h-dvh pb-28">
+        <header className="no-imprimir sticky top-0 z-10 border-b border-stone-200/70 bg-white/80 backdrop-blur-md">
+          <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
+            {sesion.comercio.logoUrl ? (
+              <img src={sesion.comercio.logoUrl} alt="" className="h-9 w-9 rounded-xl object-cover ring-1 ring-black/5" />
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--marca)] text-sm font-bold text-[var(--marca-texto)]">
+                {sesion.comercio.nombre.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate font-semibold tracking-tight">{sesion.comercio.nombre}</span>
+            <LogoRitorna variante="r" className="h-5 opacity-80" />
           </div>
         </header>
-        <div className="mx-auto max-w-2xl px-4 py-5">
+        <div className="mx-auto max-w-2xl px-4 py-6">
           <Outlet />
         </div>
-        <nav className="no-imprimir fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]">
-          <ul className="mx-auto grid max-w-2xl grid-cols-5">
+        <nav className="no-imprimir fixed inset-x-0 bottom-0 z-10 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 rounded-2xl bg-white/90 p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5 backdrop-blur-md">
             {secciones.map((s) => (
               <li key={s.a}>
                 <NavLink
                   to={s.a}
                   end={s.fin}
                   className={({ isActive }) =>
-                    `flex min-h-14 items-center justify-center text-sm font-medium ${isActive ? 'text-[var(--marca)]' : 'text-stone-500'}`
+                    `flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition ${
+                      isActive ? 'bg-[var(--marca)] text-[var(--marca-texto)] shadow-sm' : 'text-stone-500 hover:bg-stone-100 hover:text-tinta'
+                    }`
                   }
                 >
+                  <Icono nombre={s.icono} className="h-5 w-5" />
                   {s.texto}
                 </NavLink>
               </li>

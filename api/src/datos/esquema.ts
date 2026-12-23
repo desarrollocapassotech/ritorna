@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -15,6 +16,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
+import type { PremioParcial } from '@ritorna/shared';
 
 // Todas las fechas se guardan en UTC (timestamptz). fecha_local es el día en Argentina.
 const instante = (nombre: string) => timestamp(nombre, { withTimezone: true, mode: 'string' });
@@ -31,10 +33,14 @@ export const comercio = pgTable(
     nombre: text('nombre').notNull(),
     rubro: text('rubro').notNull(),
     colorPrimario: text('color_primario').notNull(),
+    colorSecundario: text('color_secundario'),
     logoUrl: text('logo_url'),
     activo: boolean('activo').notNull().default(true),
+    // Hash de la clave de rescate (entrar desde otro equipo sin link). Null si nunca se generó.
+    rescateHash: text('rescate_hash'),
+    creadoEn: instante('creado_en').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('comercio_slug_uq').on(t.slug)],
+  (t) => [uniqueIndex('comercio_slug_uq').on(t.slug), uniqueIndex('comercio_rescate_uq').on(t.rescateHash)],
 );
 
 export const programa = pgTable(
@@ -46,6 +52,7 @@ export const programa = pgTable(
       .references(() => comercio.id, { onDelete: 'cascade' }),
     metaSellos: integer('meta_sellos').notNull(),
     premio: text('premio').notNull(),
+    premiosParciales: jsonb('premios_parciales').$type<PremioParcial[]>().notNull().default([]),
     diasParaRecordar: integer('dias_para_recordar').notNull(),
     mensajeRecordatorio: text('mensaje_recordatorio').notNull(),
   },
@@ -163,14 +170,20 @@ export const canje = pgTable(
     numero: integer('numero').notNull(),
     premio: text('premio').notNull(),
     sellosUsados: integer('sellos_usados').notNull(),
+    // Premio parcial: los sellos del hito (no gasta sellos). Null en el premio final.
+    hito: integer('hito'),
+    // Tarjeta en la que se canjeó: cantidad de premios finales que tenía el cliente antes.
+    ciclo: integer('ciclo').notNull().default(0),
     creadoEn: instante('creado_en').notNull().defaultNow(),
   },
   (t) => [
     delCliente(t, 'canje_fk'),
     // Dos canjes simultáneos no pueden tomar el mismo número: uno falla y se reintenta.
     uniqueIndex('canje_numero_uq').on(t.clienteId, t.numero),
+    // Cada premio parcial, una sola vez por tarjeta.
+    uniqueIndex('canje_hito_uq').on(t.clienteId, t.ciclo, t.hito).where(sql`${t.hito} is not null`),
     index('canje_comercio_ix').on(t.comercioId),
-    check('canje_sellos_ck', sql`${t.sellosUsados} > 0`),
+    check('canje_sellos_ck', sql`(${t.hito} is null and ${t.sellosUsados} > 0) or (${t.hito} is not null and ${t.sellosUsados} = 0)`),
   ],
 );
 

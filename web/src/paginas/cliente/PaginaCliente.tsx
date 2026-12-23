@@ -5,7 +5,8 @@ import { clienteFinalRepo, tokenCliente } from '../../repos/clienteFinal.ts';
 import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { usePolling } from '../../hooks/usePolling.ts';
 import { useSinIndexar } from '../../componentes/SinIndexar.tsx';
-import { Aviso, Cargando, conMarca, HechoConRitorna } from '../../componentes/ui.tsx';
+import { Aviso, BarraAccion, Boton, Cargando, conMarca, HechoConRitorna } from '../../componentes/ui.tsx';
+import { Icono } from '../../componentes/iconos.tsx';
 import { Registro } from './Registro.tsx';
 import { VistaTarjeta } from './VistaTarjeta.tsx';
 
@@ -77,17 +78,21 @@ export function PaginaCliente() {
   }, [esperando]);
   usePolling(cargarTarjeta, esperando && !esperaVencida);
   const botonActualizar = esperando && esperaVencida && (
-    <button type="button" onClick={() => void cargarTarjeta()} className="mt-4 w-full py-2 text-sm text-stone-600 underline">
-      Actualizar
-    </button>
+    <BarraAccion>
+      <Boton variante="claro" grande icono="refrescar" className="w-full" onClick={() => void cargarTarjeta()}>
+        Actualizar
+      </Boton>
+    </BarraAccion>
   );
 
   if (estado.tipo === 'no_encontrado') {
     return (
       <Marco>
-        <div className="py-24 text-center">
-          <h1 className="text-2xl font-bold">Comercio no encontrado</h1>
-          <p className="mt-2 text-stone-600">Revisá el código QR o pedile el link al comercio.</p>
+        <div className="flex flex-col items-center gap-4 py-24 text-center">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-stone-100 text-stone-400">
+            <Icono nombre="tienda" className="h-8 w-8" />
+          </span>
+          <h1 className="text-xl font-semibold">Comercio no encontrado</h1>
         </div>
       </Marco>
     );
@@ -101,12 +106,14 @@ export function PaginaCliente() {
         <Registro slug={slug} comercio={comercio} aviso={estado.aviso} alTerminar={cargarTarjeta} />
       )}
       {estado.tipo === 'pendiente' && (
-        <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-stone-200">
-          <h2 className="text-xl font-bold">Pedile al comercio que apruebe este teléfono</h2>
-          <p className="mt-2 text-stone-600">
-            Ya tenías una tarjeta con este número. Para cuidar tus datos, el comercio la tiene que aprobar con vos presente.
-          </p>
-          {!esperaVencida && <p className="mt-4 text-sm text-stone-500">Esta pantalla se actualiza sola.</p>}
+        <div className="flex flex-col items-center gap-5 rounded-3xl bg-white px-6 py-10 text-center shadow-sm ring-1 ring-black/5">
+          <span className="relative flex h-20 w-20 items-center justify-center rounded-3xl bg-[var(--marca)] text-[var(--marca-texto)] shadow-lg shadow-black/10">
+            <Icono nombre="celular" className="h-9 w-9" />
+            <span className="absolute -right-2 -bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-tinta shadow ring-1 ring-black/5">
+              <Icono nombre="reloj" className={`h-4 w-4 ${esperaVencida ? '' : 'animate-pulse'}`} />
+            </span>
+          </span>
+          <h2 className="text-xl font-semibold leading-snug tracking-tight">Pedile al comercio que apruebe este teléfono</h2>
           {botonActualizar}
         </div>
       )}
@@ -122,19 +129,19 @@ export function PaginaCliente() {
 
 function Marco({ comercio, children }: { comercio?: ComercioPublico; children: React.ReactNode }) {
   return (
-    <div style={comercio ? conMarca(comercio.colorPrimario) : undefined} className="min-h-dvh">
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-6">
+    <div style={comercio ? conMarca(comercio.colorPrimario, comercio.colorSecundario) : undefined} className="min-h-dvh">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-5 pb-32">
         {comercio && (
           <header className="mb-6 flex items-center gap-3">
             {comercio.logoUrl ? (
-              <img src={comercio.logoUrl} alt="" className="h-14 w-14 rounded-2xl object-cover ring-1 ring-stone-200" />
+              <img src={comercio.logoUrl} alt="" className="h-12 w-12 rounded-2xl object-cover shadow-sm ring-1 ring-black/5" />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--marca)] text-2xl font-black text-white">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--marca)] text-xl font-bold text-[var(--marca-texto)] shadow-sm">
                 {comercio.nombre.slice(0, 1).toUpperCase()}
               </div>
             )}
-            <div>
-              <h1 className="text-2xl font-black leading-tight">{comercio.nombre}</h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-bold leading-tight tracking-tight">{comercio.nombre}</h1>
               <p className="text-sm text-stone-500">{comercio.rubro}</p>
             </div>
           </header>
