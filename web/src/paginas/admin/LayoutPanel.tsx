@@ -101,7 +101,7 @@ export function LayoutPanel() {
 
   return (
     <ContextoPanel.Provider value={{ sesion, recargar: cargar }}>
-      <div style={{ ...conMarca(sesion.comercio.colorPrimario, sesion.comercio.colorSecundario), '--alto-menu': '5.75rem' } as React.CSSProperties} className="min-h-dvh pb-28">
+      <div style={{ ...conMarca(sesion.comercio.colorPrimario, sesion.comercio.colorSecundario), '--alto-menu': 'calc(3.5rem + 1px + env(safe-area-inset-bottom))', '--seguro-abajo': '0px' } as React.CSSProperties} className="min-h-dvh pb-28">
         <header className="no-imprimir sticky top-0 z-10 border-b border-stone-200/70 bg-white/80 backdrop-blur-md">
           <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
             {sesion.comercio.logoUrl ? (
@@ -118,16 +118,18 @@ export function LayoutPanel() {
         <div className="mx-auto max-w-2xl px-4 py-6">
           <Outlet />
         </div>
-        <nav className="no-imprimir fixed inset-x-0 bottom-0 z-10 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 rounded-2xl bg-white/90 p-1.5 shadow-lg shadow-black/10 ring-1 ring-black/5 backdrop-blur-md">
+        <nav className="no-imprimir fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]">
+          <ul className="mx-auto grid max-w-md grid-cols-5">
             {secciones.map((s) => (
               <li key={s.a}>
                 <NavLink
                   to={s.a}
                   end={s.fin}
                   className={({ isActive }) =>
-                    `flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition ${
-                      isActive ? 'bg-[var(--marca)] text-[var(--marca-texto)] shadow-sm' : 'text-stone-500 hover:bg-stone-100 hover:text-tinta'
+                    `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+                      isActive
+                        ? 'text-[var(--marca-tinta)] shadow-[inset_0_2px_0_var(--marca)]'
+                        : 'text-stone-500 hover:text-tinta'
                     }`
                   }
                 >

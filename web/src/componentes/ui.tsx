@@ -266,8 +266,9 @@ export function conMarca(primario: string, secundario: string | null = null) {
  */
 export function BarraAccion({ children }: { children: ReactNode }) {
   return (
-    <div className="no-imprimir fixed inset-x-0 bottom-[var(--alto-menu,0px)] z-20 bg-gradient-to-t from-stone-50 from-70% to-transparent px-4 pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto max-w-md space-y-1">{children}</div>
+    // Barra sólida pegada abajo y a los costados. En el panel queda justo encima del menú.
+    <div className="no-imprimir fixed inset-x-0 bottom-[var(--alto-menu,0px)] z-20 border-t border-stone-200 bg-white">
+      <div className="mx-auto max-w-md space-y-1 px-4 pt-3 pb-[calc(0.75rem+var(--seguro-abajo,env(safe-area-inset-bottom)))]">{children}</div>
     </div>
   );
 }
