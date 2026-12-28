@@ -9,7 +9,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { Configuracion as Conf, PremioParcial, SesionDispositivo } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
 import { mensajeDeError } from '../../repos/http.ts';
-import { AreaTexto, Aviso, Boton, BotonIcono, Caja, Campo, CampoNumero, Cargando, conMarca, Modal, SelectorBuscable, SelectorColor } from '../../componentes/ui.tsx';
+import { AreaTexto, Aviso, Boton, BotonIcono, Campo, CampoNumero, Cargando, conMarca, Modal, SelectorBuscable, SelectorColor } from '../../componentes/ui.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { usePanel } from './contexto.ts';
 
