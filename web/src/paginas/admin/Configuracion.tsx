@@ -2,21 +2,34 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { achicarImagen, coloresDeImagen } from '../../utiles/imagen.ts';
 import { useAvisar } from '../../componentes/toast.tsx';
 import { RUBROS } from '../../utiles/rubros.ts';
-import { AccesoPanel } from '../../componentes/Acceso.tsx';
+import { AccesoPanel, mostrarWhatsApp } from '../../componentes/Acceso.tsx';
 import { AvisoSuscripcion } from '../../componentes/Suscripcion.tsx';
 import { AvisosPush } from '../../componentes/AvisosPush.tsx';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Configuracion as Conf, PremioParcial, SesionDispositivo } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
 import { mensajeDeError } from '../../repos/http.ts';
-import { AreaTexto, Aviso, BarraAccion, Boton, BotonIcono, Caja, Campo, CampoNumero, Cargando, conMarca, Modal, SelectorBuscable, SelectorColor } from '../../componentes/ui.tsx';
+import { AreaTexto, Aviso, Boton, BotonIcono, Caja, Campo, CampoNumero, Cargando, conMarca, Modal, SelectorBuscable, SelectorColor } from '../../componentes/ui.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { usePanel } from './contexto.ts';
 
+type Hoja = 'comercio' | 'premios' | 'recordatorio' | 'avisos' | 'dispositivos' | 'acceso' | 'ayuda';
+
+const VARIABLES = [
+  ['nombre', 'Nombre'],
+  ['comercio', 'Comercio'],
+  ['dias', 'Días'],
+  ['progreso', 'Progreso'],
+  ['premio', 'Premio'],
+] as const;
+
+/** Ajustes: una tarjeta con el comercio y mosaicos que abren cada parte. Las explicaciones van en el "?". */
 export function Configuracion() {
   const { sesion, recargar } = usePanel();
   const avisar = useAvisar();
   const [conf, setConf] = useState<Conf | null>(null);
+  const [borrador, setBorrador] = useState<Conf | null>(null);
+  const [hoja, setHoja] = useState<Hoja | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [sugeridos, setSugeridos] = useState<string[]>([]);
@@ -27,19 +40,23 @@ export function Configuracion() {
 
   if (!conf) return errorCarga ? <Aviso>{errorCarga}</Aviso> : <Cargando alto={false} />;
 
-  const c = conf.comercio;
-  const p = conf.programa;
-  const setC = (k: keyof Conf['comercio'], v: string | null) => setConf({ ...conf, comercio: { ...c, [k]: v } });
-  const setP = (k: keyof Conf['programa'], v: string | number) => setConf({ ...conf, programa: { ...p, [k]: v } });
-  const linkTarjeta = `${sesion.urlPublica.replace(/\/$/, '')}/c/${c.slug}`;
+  const linkTarjeta = `${sesion.urlPublica.replace(/\/$/, '')}/c/${conf.comercio.slug}`;
+
+  function abrir(h: Hoja) {
+    setBorrador(structuredClone(conf!));
+    setSugeridos([]);
+    setHoja(h);
+  }
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
+    if (!borrador) return;
     setGuardando(true);
     try {
-      const { slug: _slug, ...comercio } = c;
-      setConf(await panelRepo.guardarConfiguracion({ comercio: { ...comercio, logoUrl: comercio.logoUrl || null }, programa: p }));
-      avisar('Cambios guardados');
+      const { slug: _slug, ...comercio } = borrador.comercio;
+      setConf(await panelRepo.guardarConfiguracion({ comercio: { ...comercio, logoUrl: comercio.logoUrl || null }, programa: borrador.programa }));
+      avisar('Guardado');
+      setHoja(null);
       recargar();
     } catch (err) {
       avisar(mensajeDeError(err), 'error');
@@ -57,99 +74,223 @@ export function Configuracion() {
     }
   }
 
+  const c = conf.comercio;
+  const p = conf.programa;
+  const b = borrador;
+  const setC = (k: keyof Conf['comercio'], v: string | null) => b && setBorrador({ ...b, comercio: { ...b.comercio, [k]: v } });
+  const setP = (cambios: Partial<Conf['programa']>) => b && setBorrador({ ...b, programa: { ...b.programa, ...cambios } });
+
   function alSubirLogo(logo: string, colores: string[]) {
     setC('logoUrl', logo);
-    // Solo se sugieren si son distintos de los que ya tiene.
-    const actuales = [c.colorPrimario, c.colorSecundario].map((x) => x?.toLowerCase());
+    const actuales = [b?.comercio.colorPrimario, b?.comercio.colorSecundario].map((x) => x?.toLowerCase());
     setSugeridos(colores.some((col, i) => col !== actuales[i]) ? colores : []);
   }
 
-  function usarSugeridos() {
-    setConf({ ...conf!, comercio: { ...c, colorPrimario: sugeridos[0]!, colorSecundario: sugeridos[1] ?? null } });
-    setSugeridos([]);
-  }
+  const botonGuardar = (
+    <Boton type="submit" grande icono="check" className="mt-4 w-full" disabled={guardando}>
+      {guardando ? 'Guardando…' : 'Guardar'}
+    </Boton>
+  );
 
   return (
-    <div className="space-y-6 pb-28">
-      <form onSubmit={guardar} className="space-y-6">
-        <Seccion icono="tienda" titulo="Tu comercio">
-          <Campo etiqueta="Nombre" required maxLength={80} value={c.nombre} onChange={(e) => setC('nombre', e.target.value)} />
-          <SelectorBuscable etiqueta="Rubro" icono="tienda" valor={c.rubro} opciones={RUBROS} alCambiar={(v) => setC('rubro', v)} />
-          <SubirLogo logo={c.logoUrl} inicial={c.nombre} alSubir={alSubirLogo} alQuitar={() => setC('logoUrl', null)} />
-          {sugeridos.length > 0 && (
-            <div className="flex items-center gap-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-black/5 ring-inset">
-              <div className="flex -space-x-2">
-                {sugeridos.map((col) => (
-                  <span key={col} className="h-9 w-9 rounded-full ring-2 ring-white" style={{ background: col }} />
-                ))}
-              </div>
-              <p className="min-w-0 flex-1 text-sm font-medium">¿Usar los colores del logo?</p>
-              <BotonIcono icono="cruz" etiqueta="No, gracias" onClick={() => setSugeridos([])} />
-              <BotonIcono icono="check" etiqueta="Usar estos colores" variante="oscuro" onClick={usarSugeridos} />
-            </div>
-          )}
-          <EditorColores
-            primario={c.colorPrimario}
-            secundario={c.colorSecundario}
-            nombre={c.nombre}
-            logo={c.logoUrl}
-            alCambiar={(primario, secundario) => setConf({ ...conf, comercio: { ...c, colorPrimario: primario, colorSecundario: secundario } })}
-          />
-          <div>
-            <span className="mb-2 block text-[15px] font-medium text-stone-700">Link de tu tarjeta</span>
-            <div className="flex items-center gap-2">
-              <span className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-stone-100 px-4 text-stone-600">
-                <Icono nombre="candado" className="h-4 w-4 shrink-0 text-stone-400" />
-                <span className="truncate text-sm">{linkTarjeta.replace(/^https?:\/\//, '')}</span>
-              </span>
-              <BotonIcono icono="copiar" etiqueta="Copiar link" onClick={() => void copiarLink()} />
-            </div>
-            <span className="mt-1.5 block text-xs text-stone-500">No se puede cambiar: está en tus QR impresos.</span>
-          </div>
-        </Seccion>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold tracking-tight">Ajustes</h1>
+        <BotonIcono icono="ayuda" etiqueta="Ayuda" className="h-10 w-10 shadow-none ring-0" onClick={() => setHoja('ayuda')} />
+      </div>
 
-        <Seccion icono="premio" titulo="Programa">
-          <EditorPremios
-            meta={p.metaSellos}
-            premio={p.premio}
-            parciales={p.premiosParciales}
-            alCambiar={(cambios) => setConf({ ...conf, programa: { ...p, ...cambios } })}
-          />
-          <CampoNumero
-            etiqueta="Días sin venir para avisar"
-            icono="reloj"
-            min={1}
-            max={365}
-            required
-            valor={p.diasParaRecordar}
-            alCambiar={(n) => setP('diasParaRecordar', n)}
-          />
-          <AreaTexto
-            etiqueta="Mensaje de aviso"
-            required
-            maxLength={500}
-            rows={3}
-            value={p.mensajeRecordatorio}
-            onChange={(e) => setP('mensajeRecordatorio', e.target.value)}
-            ayuda="Variables: {nombre} {comercio} {dias} {progreso} {premio}"
-          />
-        </Seccion>
-
-        <BarraAccion>
-          <Boton type="submit" grande icono="check" className="w-full" disabled={guardando}>
-            {guardando ? 'Guardando…' : 'Guardar cambios'}
-          </Boton>
-        </BarraAccion>
-      </form>
       {!sesion.suscripcion.suscripto && <AvisoSuscripcion suscripcion={sesion.suscripcion} siempre />}
-      <Seccion icono="campana" titulo="Avisos en este dispositivo">
+
+      <button
+        type="button"
+        onClick={() => abrir('comercio')}
+        style={conMarca(c.colorPrimario, c.colorSecundario)}
+        className="flex w-full items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm ring-1 ring-black/5 transition hover:bg-stone-50"
+      >
+        {c.logoUrl ? (
+          <img src={c.logoUrl} alt="" className="h-16 w-16 rounded-2xl object-cover ring-1 ring-black/5" />
+        ) : (
+          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--marca)] text-2xl font-bold text-[var(--marca-texto)]">
+            {c.nombre.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-semibold tracking-tight">{c.nombre}</span>
+          <span className="mt-1.5 flex -space-x-1.5">
+            {[c.colorPrimario, c.colorSecundario].filter(Boolean).map((col) => (
+              <span key={col} className="h-6 w-6 rounded-full ring-2 ring-white" style={{ background: col! }} />
+            ))}
+          </span>
+        </span>
+        <Icono nombre="chevron" className="h-5 w-5 text-stone-400" />
+      </button>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Mosaico icono="premio" titulo="Premios" valor={`${p.metaSellos} visitas`} onClick={() => abrir('premios')} />
+        <Mosaico icono="reloj" titulo="Recordatorio" valor={`${p.diasParaRecordar} días`} onClick={() => abrir('recordatorio')} />
+        <Mosaico icono="link" titulo="Link" valor="Copiar" onClick={() => void copiarLink()} />
+        <Mosaico icono="campana" titulo="Avisos" valor="Este equipo" onClick={() => setHoja('avisos')} />
+        <Mosaico icono="celular" titulo="Dispositivos" valor="Ver" onClick={() => setHoja('dispositivos')} />
+        <Mosaico
+          icono="candado"
+          titulo="Acceso"
+          valor={sesion.acceso ? mostrarWhatsApp(sesion.acceso.telefono) : 'Configurar'}
+          onClick={() => setHoja('acceso')}
+        />
+      </div>
+
+      <Hoja abierta={hoja === 'comercio'} titulo="Tu comercio" alCerrar={() => setHoja(null)}>
+        {b && (
+          <form onSubmit={guardar}>
+            <div className="space-y-4">
+              <SubirLogo logo={b.comercio.logoUrl} inicial={b.comercio.nombre} alSubir={alSubirLogo} alQuitar={() => setC('logoUrl', null)} />
+              {sugeridos.length > 0 && (
+                <div className="flex items-center gap-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-black/5 ring-inset">
+                  <div className="flex -space-x-2">
+                    {sugeridos.map((col) => (
+                      <span key={col} className="h-9 w-9 rounded-full ring-2 ring-white" style={{ background: col }} />
+                    ))}
+                  </div>
+                  <p className="min-w-0 flex-1 text-sm font-medium">¿Colores del logo?</p>
+                  <BotonIcono icono="cruz" etiqueta="No, gracias" onClick={() => setSugeridos([])} />
+                  <BotonIcono
+                    icono="check"
+                    etiqueta="Usar estos colores"
+                    variante="oscuro"
+                    onClick={() => {
+                      setBorrador({ ...b, comercio: { ...b.comercio, colorPrimario: sugeridos[0]!, colorSecundario: sugeridos[1] ?? null } });
+                      setSugeridos([]);
+                    }}
+                  />
+                </div>
+              )}
+              <Campo etiqueta="Nombre" required maxLength={80} value={b.comercio.nombre} onChange={(e) => setC('nombre', e.target.value)} />
+              <SelectorBuscable etiqueta="Rubro" icono="tienda" valor={b.comercio.rubro} opciones={RUBROS} alCambiar={(v) => setC('rubro', v)} />
+              <EditorColores
+                primario={b.comercio.colorPrimario}
+                secundario={b.comercio.colorSecundario}
+                nombre={b.comercio.nombre}
+                logo={b.comercio.logoUrl}
+                alCambiar={(primario, secundario) => setBorrador({ ...b, comercio: { ...b.comercio, colorPrimario: primario, colorSecundario: secundario } })}
+              />
+            </div>
+            {botonGuardar}
+          </form>
+        )}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'premios'} titulo="Premios" alCerrar={() => setHoja(null)}>
+        {b && (
+          <form onSubmit={guardar}>
+            <EditorPremios meta={b.programa.metaSellos} premio={b.programa.premio} parciales={b.programa.premiosParciales} alCambiar={setP} />
+            {botonGuardar}
+          </form>
+        )}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'recordatorio'} titulo="Recordatorio" alCerrar={() => setHoja(null)}>
+        {b && (
+          <form onSubmit={guardar}>
+            <div className="space-y-4">
+              <CampoNumero
+                etiqueta="Días sin venir"
+                icono="reloj"
+                min={1}
+                max={365}
+                required
+                valor={b.programa.diasParaRecordar}
+                alCambiar={(n) => setP({ diasParaRecordar: n })}
+              />
+              <div>
+                <AreaTexto
+                  etiqueta="Mensaje"
+                  required
+                  maxLength={500}
+                  rows={4}
+                  value={b.programa.mensajeRecordatorio}
+                  onChange={(e) => setP({ mensajeRecordatorio: e.target.value })}
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {VARIABLES.map(([clave, texto]) => (
+                    <button
+                      key={clave}
+                      type="button"
+                      onClick={() => setP({ mensajeRecordatorio: `${b.programa.mensajeRecordatorio.trimEnd()} {${clave}}`.trimStart() })}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full bg-stone-100 px-3 text-sm font-medium text-stone-700 hover:bg-stone-200"
+                    >
+                      <Icono nombre="mas" className="h-3.5 w-3.5" />
+                      {texto}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {botonGuardar}
+          </form>
+        )}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'avisos'} titulo="Avisos en este equipo" alCerrar={() => setHoja(null)}>
         <AvisosPush />
-      </Seccion>
-      <Dispositivos />
-      <Seccion icono="candado" titulo="Entrar desde otro equipo">
-        <AccesoPanel acceso={sesion.acceso} alGuardar={recargar} />
-      </Seccion>
+      </Hoja>
+
+      <Hoja abierta={hoja === 'dispositivos'} titulo="Dispositivos" alCerrar={() => setHoja(null)}>
+        {hoja === 'dispositivos' && <Dispositivos />}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'acceso'} titulo="Acceso" alCerrar={() => setHoja(null)}>
+        {hoja === 'acceso' && <AccesoPanel acceso={sesion.acceso} alGuardar={recargar} />}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'ayuda'} titulo="Ayuda" alCerrar={() => setHoja(null)}>
+        <dl className="space-y-4 text-sm">
+          {[
+            ['premio', 'Premio final', 'Al canjearlo, la tarjeta del cliente vuelve a cero.'],
+            ['premio', 'Premio en el camino', 'No descuenta visitas y se usa una vez por tarjeta. Podés tener hasta dos.'],
+            ['reloj', 'Recordatorio', 'Los clientes que no vienen hace esos días aparecen en Avisar, con este mensaje listo para mandar. Las palabras que sumás con + se cambian por los datos de cada cliente.'],
+            ['link', 'Link', `Es el de tu tarjeta (${linkTarjeta.replace(/^https?:\/\//, '')}). No se puede cambiar porque está en tus QR impresos.`],
+            ['campana', 'Avisos', 'Te avisa en este equipo cuando un cliente pide un sello o un premio.'],
+            ['celular', 'Dispositivos', 'Los equipos con el panel abierto. El link para sumar uno vence en 24 h y sirve una sola vez.'],
+            ['candado', 'Acceso', 'Tu WhatsApp y contraseña sirven para entrar desde cualquier celular o computadora.'],
+          ].map(([icono, titulo, texto]) => (
+            <div key={titulo} className="flex gap-3">
+              <Icono nombre={icono as NombreIcono} className="mt-0.5 h-5 w-5 shrink-0 text-[var(--acento-tinta)]" />
+              <div>
+                <dt className="font-semibold">{titulo}</dt>
+                <dd className="text-stone-600">{texto}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+      </Hoja>
     </div>
+  );
+}
+
+function Mosaico({ icono, titulo, valor, onClick }: { icono: NombreIcono; titulo: string; valor: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex aspect-[4/3] flex-col justify-between rounded-3xl bg-white p-4 text-left shadow-sm ring-1 ring-black/5 transition hover:bg-stone-50 active:scale-[0.98]"
+    >
+      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--marca)] text-[var(--marca-texto)]">
+        <Icono nombre={icono} className="h-6 w-6" />
+      </span>
+      <span className="min-w-0">
+        <span className="block font-semibold tracking-tight">{titulo}</span>
+        <span className="block truncate text-sm text-stone-500">{valor}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Hoja que sube desde abajo, con scroll propio para que el botón Guardar siempre quede a mano. */
+function Hoja({ abierta, titulo, alCerrar, children }: { abierta: boolean; titulo: string; alCerrar: () => void; children: React.ReactNode }) {
+  return (
+    <Modal abierto={abierta} alCerrar={alCerrar} titulo={<h2 className="text-lg font-semibold">{titulo}</h2>}>
+      <div className="-mx-1 max-h-[75dvh] overflow-y-auto px-1 pb-1">{children}</div>
+    </Modal>
   );
 }
 
@@ -184,7 +325,6 @@ function EditorPremios({
           <CampoNumero etiqueta="Visitas" min={1} max={50} required valor={meta} alCambiar={(n) => alCambiar({ metaSellos: n })} />
           <Campo etiqueta="Premio" required maxLength={120} value={premio} onChange={(e) => alCambiar({ premio: e.target.value })} />
         </div>
-        <p className="mt-2 text-xs text-stone-500">Al canjearlo, la tarjeta vuelve a cero.</p>
       </div>
 
       {parciales.map((x, i) => (
@@ -213,13 +353,12 @@ function EditorPremios({
               onChange={(e) => cambiarParcial(i, { premio: e.target.value })}
             />
           </div>
-          <p className="mt-2 text-xs text-stone-500">No descuenta visitas. Se usa una vez por tarjeta.</p>
         </div>
       ))}
 
       {parciales.length < 2 && meta > 1 && (
         <Boton variante="claro" icono="mas" className="w-full" onClick={agregar}>
-          Agregar premio en el camino
+          Premio en el camino
         </Boton>
       )}
     </div>
@@ -301,7 +440,7 @@ function VistaPreviaColores({
     <figure style={conMarca(primario, secundario)} className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-3">
       <figcaption className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-stone-500 uppercase">
         <Icono nombre="celular" className="h-4 w-4" />
-        Vista previa · así la ven tus clientes
+        Vista previa
       </figcaption>
       <div className="pointer-events-none space-y-3 rounded-xl bg-white p-3 shadow-sm select-none" aria-hidden>
         <div className="flex items-center gap-2">
@@ -395,17 +534,6 @@ function SubirLogo({
   );
 }
 
-function Seccion({ icono, titulo, children }: { icono: NombreIcono; titulo: string; children: React.ReactNode }) {
-  return (
-    <Caja className="space-y-4 p-5">
-      <h2 className="flex items-center gap-2 font-semibold tracking-tight">
-        <Icono nombre={icono} className="h-5 w-5 text-[var(--acento-tinta)]" />
-        {titulo}
-      </h2>
-      {children}
-    </Caja>
-  );
-}
 
 function Dispositivos() {
   const [sesiones, setSesiones] = useState<SesionDispositivo[] | null>(null);
@@ -445,7 +573,7 @@ function Dispositivos() {
   }
 
   return (
-    <Seccion icono="celular" titulo="Dispositivos del panel">
+    <div className="space-y-4">
       {error && <Aviso>{error}</Aviso>}
       <ul className="divide-y divide-stone-100">
         {sesiones?.map((s) => (
@@ -467,7 +595,6 @@ function Dispositivos() {
       {link ? (
         <div className="space-y-3 rounded-xl bg-stone-50 p-4 text-center">
           <QRCodeSVG value={link} size={180} className="mx-auto rounded-lg bg-white p-2" />
-          <p className="text-xs text-stone-500">Vence en 24 h · un solo uso</p>
           <Boton variante="claro" icono="copiar" className="w-full" onClick={() => void navigator.clipboard?.writeText(link)}>
             Copiar link
           </Boton>
@@ -477,6 +604,6 @@ function Dispositivos() {
           Sumar dispositivo
         </Boton>
       )}
-    </Seccion>
+    </div>
   );
 }

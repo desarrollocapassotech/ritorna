@@ -94,11 +94,12 @@ export function AccesoPanel({ acceso, alGuardar }: { acceso: { telefono: string 
   if (!editando && acceso) {
     return (
       <>
-        <p className="text-sm text-stone-500">
-          Para entrar desde otro celular o computadora usás tu WhatsApp <span className="font-semibold text-stone-800">{mostrarWhatsApp(acceso.telefono)}</span> y tu contraseña.
+        <p className="flex min-h-14 items-center gap-3 rounded-2xl bg-stone-50 px-4 font-semibold ring-1 ring-black/5 ring-inset">
+          <Icono nombre="whatsapp" className="h-5 w-5 text-stone-500" />
+          {mostrarWhatsApp(acceso.telefono)}
         </p>
-        <Boton variante="claro" icono="candado" className="w-full" onClick={() => setEditando(true)}>
-          Cambiar WhatsApp o contraseña
+        <Boton variante="claro" icono="candado" className="mt-3 w-full" onClick={() => setEditando(true)}>
+          Cambiar
         </Boton>
       </>
     );
@@ -106,9 +107,6 @@ export function AccesoPanel({ acceso, alGuardar }: { acceso: { telefono: string 
 
   return (
     <form onSubmit={guardar} className="space-y-4">
-      <p className="text-sm text-stone-500">
-        {acceso ? 'Para cambiarlos, confirmá tu contraseña actual.' : 'Cargalos para poder entrar a tu panel desde otro celular o computadora.'}
-      </p>
       <CampoWhatsApp valor={telefono} alCambiar={setTelefono} />
       {acceso && <CampoContrasena etiqueta="Contraseña actual" valor={actual} alCambiar={setActual} />}
       <CampoContrasena etiqueta={acceso ? 'Contraseña nueva' : 'Contraseña'} nueva valor={contrasena} alCambiar={setContrasena} />

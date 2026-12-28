@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 const trazos = {
   check: <path d="M4 12.5l5 5L20 6.5" />,
   cruz: <path d="M6 6l12 12M18 6L6 18" />,
+  ayuda: <path d="M12 21a9 9 0 1 0 0-18a9 9 0 1 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.6M12 17h.01" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   inicio: <path d="M3 10.5L12 3l9 7.5M5 9v12h14V9M10 21v-6h4v6" />,
   clientes: (
