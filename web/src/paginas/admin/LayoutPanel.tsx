@@ -1,27 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
 import type { SesionPanel } from '@ritorna/shared/web';
 import { panelRepo } from '../../repos/panel.ts';
 import { ErrorHttp, EVENTO_SUSPENDIDO, mensajeDeError } from '../../repos/http.ts';
 import { useSinIndexar } from '../../componentes/SinIndexar.tsx';
-import { Aviso, Boton, Cargando, conMarca, LogoRitorna } from '../../componentes/ui.tsx';
+import { Aviso, Boton, BotonIcono, Cargando, conMarca, LogoRitorna } from '../../componentes/ui.tsx';
 import { ContextoPanel } from './contexto.ts';
 import { CuentaSuspendida } from '../../componentes/Suscripcion.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 
-const secciones: { a: string; texto: string; icono: NombreIcono; fin?: boolean }[] = [
+type Seccion = { a: string; texto: string; icono: NombreIcono; fin?: boolean };
+
+// Menú inferior: solo las cuatro de uso diario, más grandes.
+const seccionesInferiores: Seccion[] = [
   { a: '/admin', texto: 'Inicio', icono: 'inicio', fin: true },
   { a: '/admin/clientes', texto: 'Clientes', icono: 'clientes' },
   { a: '/admin/escribir', texto: 'Avisar', icono: 'whatsapp' },
   { a: '/admin/qr', texto: 'QR', icono: 'qr' },
-  { a: '/admin/configuracion', texto: 'Ajustes', icono: 'ajustes' },
 ];
+// Menú lateral: todas las secciones.
+const todasLasSecciones: Seccion[] = [...seccionesInferiores, { a: '/admin/configuracion', texto: 'Ajustes', icono: 'ajustes' }];
 
 export function LayoutPanel() {
   useSinIndexar();
   const [sesion, setSesion] = useState<SesionPanel | null>(null);
   const [estado, setEstado] = useState<'cargando' | 'sin_sesion' | 'error' | 'ok'>('cargando');
   const [error, setError] = useState('');
+  const [menuAbierto, setMenuAbierto] = useState(false);
 
   const cargar = useCallback(() => {
     panelRepo
@@ -101,7 +106,7 @@ export function LayoutPanel() {
 
   return (
     <ContextoPanel.Provider value={{ sesion, recargar: cargar }}>
-      <div style={{ ...conMarca(sesion.comercio.colorPrimario, sesion.comercio.colorSecundario), '--alto-menu': 'calc(3.5rem + 1px + env(safe-area-inset-bottom))', '--seguro-abajo': '0px' } as React.CSSProperties} className="min-h-dvh pb-28">
+      <div style={{ ...conMarca(sesion.comercio.colorPrimario, sesion.comercio.colorSecundario), '--alto-menu': 'calc(4rem + 1px + env(safe-area-inset-bottom))', '--seguro-abajo': '0px' } as React.CSSProperties} className="min-h-dvh pb-28">
         <header className="no-imprimir sticky top-0 z-10 border-b border-stone-200/70 bg-white/80 backdrop-blur-md">
           <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
             {sesion.comercio.logoUrl ? (
@@ -112,35 +117,113 @@ export function LayoutPanel() {
               </span>
             )}
             <span className="min-w-0 flex-1 truncate font-semibold tracking-tight">{sesion.comercio.nombre}</span>
-            <LogoRitorna variante="r" className="h-5 opacity-80" />
+            <BotonIcono icono="menu" etiqueta="Menú" className="shadow-none ring-0" onClick={() => setMenuAbierto(true)} />
           </div>
         </header>
         <div className="mx-auto max-w-2xl px-4 py-6">
           <Outlet />
         </div>
         <nav className="no-imprimir fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]">
-          <ul className="mx-auto grid max-w-md grid-cols-5">
-            {secciones.map((s) => (
+          <ul className="mx-auto grid max-w-md grid-cols-4">
+            {seccionesInferiores.map((s) => (
               <li key={s.a}>
                 <NavLink
                   to={s.a}
                   end={s.fin}
                   className={({ isActive }) =>
-                    `flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+                    `flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-semibold transition ${
                       isActive
-                        ? 'text-[var(--marca-tinta)] shadow-[inset_0_2px_0_var(--marca)]'
+                        ? 'text-[var(--marca-tinta)] shadow-[inset_0_3px_0_var(--marca)]'
                         : 'text-stone-500 hover:text-tinta'
                     }`
                   }
                 >
-                  <Icono nombre={s.icono} className="h-5 w-5" />
+                  <Icono nombre={s.icono} className="h-6 w-6" />
                   {s.texto}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
+        <MenuLateral
+          abierto={menuAbierto}
+          alCerrar={() => setMenuAbierto(false)}
+          nombre={sesion.comercio.nombre}
+          alSalir={() => void panelRepo.salir().finally(() => setEstado('sin_sesion'))}
+        />
       </div>
     </ContextoPanel.Provider>
+  );
+}
+
+/** Menú lateral con todas las secciones, Ajustes y Cerrar sesión. */
+function MenuLateral({
+  abierto,
+  alCerrar,
+  nombre,
+  alSalir,
+}: {
+  abierto: boolean;
+  alCerrar: () => void;
+  nombre: string;
+  alSalir: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (abierto && !d.open) d.showModal();
+    if (!abierto && d.open) d.close();
+  }, [abierto]);
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={alCerrar}
+      onClick={(e) => e.target === e.currentTarget && alCerrar()}
+      aria-label="Menú"
+      className="m-0 h-dvh max-h-none w-[82vw] max-w-xs bg-transparent p-0 backdrop:bg-black/40 open:animate-[desdeIzquierda_180ms_ease-out]"
+    >
+      <div className="flex h-full flex-col bg-white pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="flex items-center gap-3 border-b border-stone-200 px-4 pb-3">
+          <span className="min-w-0 flex-1 truncate font-semibold tracking-tight">{nombre}</span>
+          <BotonIcono icono="cruz" etiqueta="Cerrar" className="h-9 w-9 shadow-none ring-0" onClick={alCerrar} />
+        </div>
+        <ul className="flex-1 space-y-1 overflow-y-auto p-2">
+          {todasLasSecciones.map((s) => (
+            <li key={s.a}>
+              <NavLink
+                to={s.a}
+                end={s.fin}
+                onClick={alCerrar}
+                className={({ isActive }) =>
+                  `flex min-h-12 items-center gap-3 rounded-xl px-3 text-base font-semibold transition ${
+                    isActive ? 'bg-stone-100 text-[var(--marca-tinta)]' : 'text-stone-700 hover:bg-stone-50'
+                  }`
+                }
+              >
+                <Icono nombre={s.icono} className="h-5 w-5" />
+                {s.texto}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+        <div className="border-t border-stone-200 p-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm('¿Cerrar sesión en este dispositivo?')) return;
+              alCerrar();
+              alSalir();
+            }}
+            className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-semibold text-red-700 transition hover:bg-red-50"
+          >
+            <Icono nombre="salir" className="h-5 w-5" />
+            Cerrar sesión
+          </button>
+          <LogoRitorna variante="r" className="mx-3 mt-3 h-4 opacity-50" />
+        </div>
+      </div>
+    </dialog>
   );
 }
