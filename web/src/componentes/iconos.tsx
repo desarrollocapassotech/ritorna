@@ -24,6 +24,7 @@ const trazos = {
   premio: <path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8c-1-3-3-5-5-4s0 4 5 4zM12 8c1-3 3-5 5-4s0 4-5 4z" />,
   basura: <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />,
   imprimir: <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z" />,
+  descargar: <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />,
   celular: <path d="M6 2h12v20H6zM10 18h4" />,
   salir: <path d="M14 3h7v18h-7M10 7l-5 5 5 5M5 12h11" />,
   copiar: <path d="M8 8h13v13H8zM16 8V3H3v13h5" />,

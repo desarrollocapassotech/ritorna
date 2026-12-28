@@ -1,63 +1,163 @@
-import { useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import { useRef, useState } from 'react';
+import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { MARCA } from '@ritorna/shared/web';
 import { BarraAccion, Boton } from '../../componentes/ui.tsx';
 import { Icono } from '../../componentes/iconos.tsx';
+import { useAvisar } from '../../componentes/toast.tsx';
 import { usePanel } from './contexto.ts';
 
-type Tamano = 'A6' | 'A4';
+// La imagen descargada: 1080 × 1350 (4:5), buena para imprimir o mandar por WhatsApp.
+const ANCHO = 1080;
+const ALTO = 1350;
+const LADO_QR = 820;
 
 export function Qr() {
   const { sesion } = usePanel();
-  const [tamano, setTamano] = useState<Tamano>('A6');
+  const avisar = useAvisar();
+  const contenedor = useRef<HTMLDivElement>(null);
+  const qrAlta = useRef<HTMLCanvasElement>(null);
+  const [generando, setGenerando] = useState(false);
   const url = `${sesion.urlPublica.replace(/\/$/, '')}/c/${sesion.comercio.slug}`;
-  const a4 = tamano === 'A4';
+
+  async function descargar() {
+    setGenerando(true);
+    try {
+      const estilo = getComputedStyle(contenedor.current ?? document.documentElement);
+      const marca = estilo.getPropertyValue('--marca').trim() || '#1c1917';
+      const marcaTexto = estilo.getPropertyValue('--marca-texto').trim() || '#ffffff';
+      const blob = await armarImagen({
+        nombre: sesion.comercio.nombre,
+        logoUrl: sesion.comercio.logoUrl,
+        qr: qrAlta.current,
+        marca,
+        marcaTexto,
+      });
+      const enlace = document.createElement('a');
+      enlace.href = URL.createObjectURL(blob);
+      enlace.download = `qr-${sesion.comercio.slug}.png`;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(enlace.href), 10_000);
+    } catch {
+      avisar('No se pudo armar la imagen. Probá de nuevo.', 'error');
+    } finally {
+      setGenerando(false);
+    }
+  }
 
   return (
-    <div className="space-y-4 pb-24">
-      <style>{`@media print { @page { size: ${tamano}; margin: 0; } }`}</style>
-      <div className="no-imprimir flex items-center gap-2">
-        <div className="inline-flex rounded-xl bg-stone-200/70 p-1">
-          {(['A6', 'A4'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTamano(t)}
-              className={`min-h-9 rounded-lg px-4 text-sm font-semibold transition ${t === tamano ? 'bg-white text-tinta shadow-sm' : 'text-stone-500 hover:text-tinta'}`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="no-imprimir flex items-center gap-1.5 truncate text-xs text-stone-500">
+    <div ref={contenedor} className="space-y-4 pb-24">
+      <p className="flex items-center gap-1.5 truncate text-xs text-stone-500">
         <Icono nombre="link" className="h-3.5 w-3.5" />
         <span className="truncate font-mono">{url}</span>
       </p>
-
-      <div className="flex justify-center print:block">
-        <article
-          style={{ width: a4 ? '210mm' : '105mm', height: a4 ? '297mm' : '148mm' }}
-          className="flex origin-top scale-[0.8] flex-col items-center justify-between overflow-hidden rounded-2xl bg-white text-center shadow-xl ring-1 ring-black/5 sm:scale-100 print:scale-100 print:rounded-none print:shadow-none print:ring-0"
-        >
-          <div className={`w-full bg-[var(--marca)] text-[var(--marca-texto)] ${a4 ? 'p-14' : 'p-6'}`}>
-            <p className={`font-bold tracking-tight ${a4 ? 'text-6xl' : 'text-3xl'}`}>{sesion.comercio.nombre}</p>
-          </div>
-          <div className={a4 ? 'space-y-10' : 'space-y-4'}>
-            <p className={`font-bold ${a4 ? 'text-5xl' : 'text-2xl'}`}>Escaneá y sumá tu sello</p>
-            <QRCodeSVG value={url} size={a4 ? 420 : 200} level="M" marginSize={2} className="mx-auto" />
-            <p className={a4 ? 'text-3xl' : 'text-base'}>
-              Juntá {sesion.programa.metaSellos} sellos y ganá <strong>{sesion.programa.premio}</strong>
-            </p>
-          </div>
-          <p className={`text-stone-400 ${a4 ? 'pb-10 text-xl' : 'pb-4 text-xs'}`}>{MARCA.hechoCon}</p>
-        </article>
+      <div className="mx-auto max-w-sm rounded-3xl bg-white p-5 shadow-xl ring-1 ring-black/5">
+        <QRCodeSVG value={url} size={512} level="M" marginSize={1} className="h-auto w-full" />
       </div>
+      {/* QR en alta resolución, oculto, para armar la imagen. */}
+      <QRCodeCanvas ref={qrAlta} value={url} size={LADO_QR} level="M" marginSize={2} className="hidden" />
       <BarraAccion>
-        <Boton grande icono="imprimir" className="w-full" onClick={() => window.print()}>
-          Imprimir {tamano}
+        <Boton grande icono="descargar" className="w-full" disabled={generando} onClick={() => void descargar()}>
+          {generando ? 'Armando la imagen…' : 'Descargar imagen'}
         </Boton>
       </BarraAccion>
     </div>
   );
+}
+
+async function armarImagen(d: {
+  nombre: string;
+  logoUrl: string | null;
+  qr: HTMLCanvasElement | null;
+  marca: string;
+  marcaTexto: string;
+}): Promise<Blob> {
+  if (!d.qr) throw new Error('Sin QR');
+  const lienzo = document.createElement('canvas');
+  lienzo.width = ANCHO;
+  lienzo.height = ALTO;
+  const ctx = lienzo.getContext('2d');
+  if (!ctx) throw new Error('Sin canvas');
+  const fuente = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, ANCHO, ALTO);
+
+  // Franja superior con el color, el logo (si hay) y el nombre del comercio.
+  const altoFranja = 260;
+  ctx.fillStyle = d.marca;
+  ctx.fillRect(0, 0, ANCHO, altoFranja);
+  const logo = d.logoUrl ? await cargarImagen(d.logoUrl) : null;
+  const ladoLogo = 150;
+  ctx.font = `bold ${tamanoNombre(ctx, d.nombre, fuente, logo ? ANCHO - 120 - ladoLogo - 40 : ANCHO - 120)}px ${fuente}`;
+  const anchoNombre = ctx.measureText(d.nombre).width;
+  const anchoTotal = (logo ? ladoLogo + 40 : 0) + anchoNombre;
+  let x = (ANCHO - anchoTotal) / 2;
+  if (logo) {
+    const y = (altoFranja - ladoLogo) / 2;
+    ctx.save();
+    redondeado(ctx, x, y, ladoLogo, ladoLogo, 32);
+    ctx.clip();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, y, ladoLogo, ladoLogo);
+    cubrir(ctx, logo, x, y, ladoLogo, ladoLogo);
+    ctx.restore();
+    x += ladoLogo + 40;
+  }
+  ctx.fillStyle = d.marcaTexto;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(d.nombre, x, altoFranja / 2 + 4);
+
+  // QR grande, centrado.
+  const yQr = altoFranja + 60;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(d.qr, (ANCHO - LADO_QR) / 2, yQr, LADO_QR, LADO_QR);
+
+  // Leyenda y firma.
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1c1917';
+  ctx.font = `bold 56px ${fuente}`;
+  ctx.fillText('Escaneá y sumá tu sello', ANCHO / 2, yQr + LADO_QR + 70);
+  ctx.fillStyle = '#a8a29e';
+  ctx.font = `28px ${fuente}`;
+  ctx.fillText(MARCA.hechoCon, ANCHO / 2, ALTO - 40);
+
+  return new Promise((ok, mal) => lienzo.toBlob((b) => (b ? ok(b) : mal(new Error('Sin imagen'))), 'image/png'));
+}
+
+/** Achica la letra del nombre hasta que entre en el ancho disponible. */
+function tamanoNombre(ctx: CanvasRenderingContext2D, texto: string, fuente: string, ancho: number): number {
+  for (let t = 88; t > 36; t -= 4) {
+    ctx.font = `bold ${t}px ${fuente}`;
+    if (ctx.measureText(texto).width <= ancho) return t;
+  }
+  return 36;
+}
+
+function cargarImagen(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => ok(img);
+    img.onerror = () => ok(null);
+    img.src = src;
+  });
+}
+
+/** Dibuja la imagen cubriendo el cuadro, sin deformarla. */
+function cubrir(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const escala = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const iw = img.naturalWidth * escala;
+  const ih = img.naturalHeight * escala;
+  ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
+}
+
+function redondeado(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
