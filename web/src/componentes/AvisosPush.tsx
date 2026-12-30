@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { activarPush, desactivarPush, estadoPush, type EstadoPush } from '../utiles/push.ts';
+import { activarPush, desactivarPush, estadoPush, sincronizarPush, type EstadoPush } from '../utiles/push.ts';
 import { panelRepo } from '../repos/panel.ts';
 import { mensajeDeError } from '../repos/http.ts';
 import { useAvisar } from './toast.tsx';
@@ -41,7 +41,9 @@ export function AvisosPush() {
 
   async function probar() {
     try {
-      const { enviados } = await panelRepo.pushPrueba();
+      let { enviados } = await panelRepo.pushPrueba();
+      // Si la suscripción quedó en una sesión anterior, se pasa a esta y se prueba otra vez.
+      if (!enviados && (await sincronizarPush())) ({ enviados } = await panelRepo.pushPrueba());
       if (!enviados) avisar('No se pudo enviar. Desactivá y activá los avisos.', 'error');
     } catch (e) {
       avisar(mensajeDeError(e), 'error');

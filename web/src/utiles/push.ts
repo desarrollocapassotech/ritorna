@@ -50,6 +50,20 @@ export async function activarPush(): Promise<EstadoPush> {
   return 'activo';
 }
 
+/**
+ * Vuelve a asociar la suscripción de este navegador a la sesión actual. Hace falta porque al entrar de nuevo
+ * la sesión anterior se cierra, el navegador sigue suscripto y la API dejaría de mandarle avisos.
+ */
+export async function sincronizarPush(): Promise<boolean> {
+  if (!soportado() || Notification.permission !== 'granted') return false;
+  const r = await navigator.serviceWorker.getRegistration('/');
+  const s = await r?.pushManager.getSubscription();
+  if (!s) return false;
+  const json = s.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+  await panelRepo.pushAlta({ endpoint: json.endpoint, keys: json.keys });
+  return true;
+}
+
 export async function desactivarPush(): Promise<void> {
   const r = await navigator.serviceWorker.getRegistration('/');
   const s = await r?.pushManager.getSubscription();

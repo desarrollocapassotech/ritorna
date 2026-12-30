@@ -8,6 +8,7 @@ import { Aviso, Boton, BotonIcono, Cargando, conMarca, LogoRitorna } from '../..
 import { ContextoPanel } from './contexto.ts';
 import { CuentaSuspendida } from '../../componentes/Suscripcion.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
+import { sincronizarPush } from '../../utiles/push.ts';
 
 type Seccion = { a: string; texto: string; icono: NombreIcono; fin?: boolean };
 
@@ -46,6 +47,11 @@ export function LayoutPanel() {
   }, []);
 
   useEffect(cargar, [cargar]);
+
+  // Con avisos ya activados en este navegador, que la suscripción quede en la sesión actual.
+  useEffect(() => {
+    if (estado === 'ok') sincronizarPush().catch(() => {});
+  }, [estado]);
 
   // El panel se puede instalar como app (en iPhone es necesario para recibir avisos).
   useEffect(() => {
