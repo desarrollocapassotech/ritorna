@@ -44,6 +44,18 @@ describe('API de Ritorna', () => {
     return cookieDe(r.setCookie);
   }
 
+  it('tarjeta de ejemplo: el sello se suma solo, uno por día', async () => {
+    const { link } = await alta(db, reloj, 'ejemplo');
+    const cookie = await entrar(link);
+    const reg = await http('POST', '/api/publico/comercios/ejemplo/registro', { cuerpo: { nombre: 'Leo', telefono: '343 400 0000', aceptaMensajes: false } });
+    const token = reg.json.token;
+    expect((await http('POST', '/api/publico/comercios/ejemplo/sello', { token })).status).toBe(201);
+    const t = await http('GET', '/api/publico/comercios/ejemplo/tarjeta', { token });
+    expect(t.json).toMatchObject({ obtenidos: 1, visitaHoy: 'aprobada' });
+    expect((await http('POST', '/api/publico/comercios/ejemplo/sello', { token })).status).toBe(409);
+    expect((await http('GET', '/api/panel/pendientes', { cookie })).json.visitas).toHaveLength(0);
+  });
+
   it('flujo completo: registro, sello pendiente, aprobación, canje', async () => {
     const { link } = await alta(db, reloj, 'pelu');
     const cookie = await entrar(link);

@@ -23,3 +23,6 @@ export type PaginaRubro = (typeof PAGINAS_RUBRO)[number];
 
 /** Caminos que sirve el sitio de presentación (además de sus archivos). */
 export const CAMINOS_SITIO = ['/', ...PAGINAS_RUBRO.map((p) => `/${p.camino}`), '/terminos', '/privacidad'] as const;
+
+/** Comercio de ejemplo para probar una tarjeta real desde la home: sus pedidos de sello se aprueban solos. */
+export const SLUG_EJEMPLO = 'ejemplo';

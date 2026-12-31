@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import type { ComercioPublico, Tarjeta } from '@ritorna/shared/web';
+import { SLUG_EJEMPLO, type ComercioPublico, type Tarjeta } from '@ritorna/shared/web';
 import { clienteFinalRepo, tokenCliente } from '../../repos/clienteFinal.ts';
 import { ErrorHttp, mensajeDeError } from '../../repos/http.ts';
 import { usePolling } from '../../hooks/usePolling.ts';
@@ -145,6 +145,12 @@ function Marco({ comercio, children }: { comercio?: ComercioPublico; children: R
               <p className="text-sm text-stone-500">{comercio.rubro}</p>
             </div>
           </header>
+        )}
+        {comercio?.slug === SLUG_EJEMPLO && (
+          <p className="mb-4 flex items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 ring-inset">
+            <Icono nombre="sello" className="h-4 w-4 shrink-0" />
+            Tarjeta de ejemplo: el sello se suma solo.
+          </p>
         )}
         <main className="flex-1">{children}</main>
         <HechoConRitorna />

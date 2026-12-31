@@ -1,5 +1,6 @@
 import {
   armarMensaje,
+  SLUG_EJEMPLO,
   diasDesde,
   finalTelefono,
   inicioDeMes,
@@ -98,15 +99,29 @@ export async function verTarjeta(db: Db, reloj: Reloj, slug: string, token: stri
   };
 }
 
-/** Pedir sello: crea una visita pendiente. Suma recién cuando el comercio la aprueba. Devuelve el comercioId. */
-export async function pedirSello(db: Db, reloj: Reloj, slug: string, token: string | undefined): Promise<{ comercioId: string; nombre: string }> {
+/**
+ * Pedir sello: crea una visita pendiente. Suma recién cuando el comercio la aprueba. Devuelve el comercioId.
+ * En la tarjeta de ejemplo (SLUG_EJEMPLO) el sello se suma solo: nadie atiende ese comercio.
+ */
+export async function pedirSello(
+  db: Db,
+  reloj: Reloj,
+  slug: string,
+  token: string | undefined,
+): Promise<{ comercioId: string; nombre: string; automatico: boolean }> {
   const c = await comercioPublico(db, slug);
   const d = await dispositivoActivo(db, c.id, token);
   if (d.estado !== 'activo') throw new ErrorDominio('no_autorizado', 'Este teléfono todavía no está aprobado');
   const { ahora, hoy } = momento(reloj);
+  if (slug === SLUG_EJEMPLO) {
+    const r = await fid.sumarVisitaManual(db, c.id, d.clienteId, hoy, ahora);
+    if (r === 'ya_tiene') throw new ErrorDominio('conflicto', 'Ya sumaste tu sello de hoy');
+    if (r === 'no_encontrado') throw new ErrorDominio('no_autorizado', 'Este teléfono todavía no está aprobado');
+    return { comercioId: c.id, nombre: '', automatico: true };
+  }
   const r = await fid.crearVisitaPendiente(db, c.id, d.clienteId, hoy, ahora);
   if (r === 'ya_pedido') throw new ErrorDominio('conflicto', 'Ya pediste tu sello de hoy');
-  return { comercioId: c.id, nombre: r.nombre };
+  return { comercioId: c.id, nombre: r.nombre, automatico: false };
 }
 
 export async function cambiarMensajes(db: Db, reloj: Reloj, slug: string, token: string | undefined, acepta: boolean): Promise<void> {

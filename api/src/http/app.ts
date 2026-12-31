@@ -212,7 +212,8 @@ export function crearApp(dep: Dependencias = {}) {
   api.post('/publico/comercios/:slug/sello', async (c) => {
     await limitar(c, c.env.LIMITE_ESCRITURA, 'sello');
     const r = await clientes.pedirSello(c.var.db, c.var.reloj, slugValido(c), tokenCliente(c));
-    await enSegundoPlano(c, novedad(c, r.comercioId, { titulo: 'Pedido de sello', cuerpo: `${r.nombre} pidió su sello`, url: '/admin' }));
+    if (!r.automatico)
+      await enSegundoPlano(c, novedad(c, r.comercioId, { titulo: 'Pedido de sello', cuerpo: `${r.nombre} pidió su sello`, url: '/admin' }));
     return c.json({ ok: true }, 201);
   });
 
