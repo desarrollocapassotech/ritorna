@@ -1,5 +1,6 @@
 import type { SesionPanel } from '@ritorna/shared/web';
 import { Icono } from './iconos.tsx';
+import { PRECIO_MENSUAL, precioTexto } from '../utiles/sitio.ts';
 
 const URL_SUSCRIPCION = __SUSCRIPCION_URL__;
 const DIA = 86_400_000;
@@ -7,15 +8,18 @@ const DIA = 86_400_000;
 /** Días de prueba que quedan (0 o menos: terminó). */
 export const diasRestantes = (pruebaHasta: string, ahora = Date.now()) => Math.ceil((Date.parse(pruebaHasta) - ahora) / DIA);
 
+/** Días antes del fin de la prueba en que Inicio empieza a mostrar el aviso. */
+const DIAS_AVISO_INICIO = 15;
+
 /**
  * Aviso de la prueba gratis con el link de suscripción de Mercado Pago.
  * No se muestra si ya está suscripto (lo marca el dueño de Ritorna en el admin) o si no hay link configurado.
- * `siempre`: en Ajustes se muestra aunque falte mucho; en Inicio, solo en la última semana.
+ * `siempre`: en Ajustes se muestra aunque falte mucho; en Inicio, en las últimas dos semanas.
  */
 export function AvisoSuscripcion({ suscripcion, siempre = false }: { suscripcion: SesionPanel['suscripcion']; siempre?: boolean }) {
   if (suscripcion.suscripto || !URL_SUSCRIPCION) return null;
   const dias = diasRestantes(suscripcion.pruebaHasta);
-  if (!siempre && dias > 7) return null;
+  if (!siempre && dias > DIAS_AVISO_INICIO) return null;
   const terminada = dias <= 0;
   const urgente = dias <= 7;
 
@@ -37,7 +41,9 @@ export function AvisoSuscripcion({ suscripcion, siempre = false }: { suscripcion
           {terminada ? 'Tu prueba gratis terminó' : dias === 1 ? 'Último día de prueba gratis' : `Te quedan ${dias} días de prueba gratis`}
         </span>
         <span className="block text-xs text-stone-600">
-          {terminada ? 'Suscribite para seguir usando Ritorna.' : 'Suscribite: el primer cobro es a los 60 días de suscribirte.'}
+          {terminada
+            ? 'Suscribite para seguir usando Ritorna.'
+            : `Suscribite antes para que no se corte${PRECIO_MENSUAL ? ` · ${precioTexto(PRECIO_MENSUAL)}/mes` : ''}.`}
         </span>
       </span>
       <a
@@ -143,22 +149,34 @@ function TarjetaSellada({ titulo, bajada, meta, sello }: { titulo: string; bajad
   );
 }
 
+/** true si terminó la prueba gratis y todavía no está suscripto: el panel queda en pausa hasta que se suscriba. */
+export const pruebaVencida = (s: SesionPanel['suscripcion']) => !s.suscripto && diasRestantes(s.pruebaHasta) <= 0;
+
 /**
- * Comercio suspendido: entra, pero el panel muestra solo esto. Actualizar la suscripción
- * o avisar el pago por WhatsApp; lo reactiva el dueño de Ritorna desde el admin.
+ * Comercio suspendido, o con la prueba gratis terminada sin suscribirse: entra, pero el panel muestra solo esto.
+ * Suscribirse o avisar el pago por WhatsApp; lo marca el dueño de Ritorna desde el admin.
+ * Sus clientes siguen viendo la tarjeta mientras tanto.
  */
-export function CuentaSuspendida({ sesion, alSalir }: { sesion: SesionPanel; alSalir: () => void }) {
+export function CuentaSuspendida({ sesion, alSalir, motivo = 'suspendida' }: { sesion: SesionPanel; alSalir: () => void; motivo?: 'suspendida' | 'prueba' }) {
   const { comercio, programa } = sesion;
+  const prueba = motivo === 'prueba';
   const informar = WHATSAPP_CONTACTO
-    ? `https://wa.me/${WHATSAPP_CONTACTO}?text=${encodeURIComponent(`¡Hola! Ya pagué la suscripción de Ritorna. Mi comercio es ${comercio.nombre}.`)}`
+    ? `https://wa.me/${WHATSAPP_CONTACTO}?text=${encodeURIComponent(`¡Hola! Ya ${prueba ? 'me suscribí a' : 'pagué la suscripción de'} Ritorna. Mi comercio es ${comercio.nombre}.`)}`
     : '';
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6 py-6">
-      <TarjetaSellada titulo={comercio.nombre} bajada={`${programa.metaSellos} sellos → ${programa.premio}`} meta={programa.metaSellos} sello="Suspendida" />
+      <TarjetaSellada
+        titulo={comercio.nombre}
+        bajada={`${programa.metaSellos} sellos → ${programa.premio}`}
+        meta={programa.metaSellos}
+        sello={prueba ? 'Fin de la prueba' : 'Suspendida'}
+      />
       <h1 className="text-center text-xl font-bold tracking-tight">
-        Tu tarjeta está en pausa.
+        {prueba ? 'Terminó tu prueba gratis.' : 'Tu tarjeta está en pausa.'}
         <br />
-        <span className="text-stone-500">Actualizá tu suscripción para seguir.</span>
+        <span className="text-stone-500">
+          {prueba ? `Suscribite para seguir${PRECIO_MENSUAL ? ` · ${precioTexto(PRECIO_MENSUAL)}/mes` : ''}.` : 'Actualizá tu suscripción para seguir.'}
+        </span>
       </h1>
       <div className="space-y-3">
         {URL_SUSCRIPCION && (
@@ -168,7 +186,7 @@ export function CuentaSuspendida({ sesion, alSalir }: { sesion: SesionPanel; alS
             rel="noopener noreferrer"
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#009ee3] px-5 text-lg font-bold text-white shadow-lg shadow-sky-500/25 transition hover:bg-[#008ccb]"
           >
-            Actualizar suscripción
+            {prueba ? 'Suscribirme con Mercado Pago' : 'Actualizar suscripción'}
             <Icono nombre="flecha" className="h-5 w-5" />
           </a>
         )}
@@ -180,7 +198,7 @@ export function CuentaSuspendida({ sesion, alSalir }: { sesion: SesionPanel; alS
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 font-bold text-tinta shadow-sm ring-1 ring-black/10 transition hover:bg-stone-50"
           >
             <Icono nombre="whatsapp" className="h-5 w-5 text-[#1f9d55]" />
-            Informar pago por WhatsApp
+            {prueba ? 'Ya me suscribí' : 'Informar pago por WhatsApp'}
           </a>
         )}
       </div>

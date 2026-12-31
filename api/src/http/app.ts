@@ -18,6 +18,7 @@ import {
   uuidSchema,
   validar,
   SLUG_REGEX,
+  CAMINOS_SITIO,
   type SesionPanel,
 } from '@ritorna/shared';
 import { crearDb, type Db } from '../datos/db.ts';
@@ -34,6 +35,12 @@ import { relojSistema, type Reloj } from '../dominio/reloj.ts';
 import type { Bindings, Entorno, Limitador } from './entorno.ts';
 import { leerNovedad, marcarNovedad } from './novedades.ts';
 import { firmarTicket, verificarTicket } from '../seguridad/ticket.ts';
+
+/** Caminos de la presentación (prearmados al compilar) y archivos que también se sirven en el dominio del sitio. */
+const CAMINOS = new Set<string>(CAMINOS_SITIO);
+const ARCHIVOS_SITIO = new Set(['/robots.txt', '/sitemap.xml', '/ritorna-reel.mp4']);
+/** HTML de la app (web/dist/app.html; los assets lo sirven sin la extensión). */
+const SHELL_APP = '/app';
 
 export const COOKIE_SESION = '__Host-ritorna_sesion';
 export const COOKIE_GESTION = '__Host-ritorna_gestion';
@@ -87,7 +94,7 @@ export function crearApp(dep: Dependencias = {}) {
     }
     if (sitio && url.host === sitio.host && url.host !== deApp.host) {
       // En el sitio solo vive la home (y sus archivos); el resto se va a la app con el mismo camino.
-      if (url.pathname === '/' || url.pathname === '/robots.txt') return next();
+      if (CAMINOS.has(url.pathname) || ARCHIVOS_SITIO.has(url.pathname)) return next();
       if (c.req.method === 'GET' || c.req.method === 'HEAD') return c.redirect(`${deApp.origin}${url.pathname}${url.search}`, 301);
       return c.json({ error: 'no_encontrado', mensaje: 'No encontrado' }, 404);
     }
@@ -100,8 +107,8 @@ export function crearApp(dep: Dependencias = {}) {
   const sinIndexar = async (c: Context<Entorno>) => {
     const assets = c.env.ASSETS;
     if (!assets) return c.notFound();
-    let res = await assets.fetch(c.req.raw);
-    if (res.status === 404) res = await assets.fetch(new URL('/', c.req.url));
+    // La app es una sola página: siempre el mismo HTML (sin la presentación prearmada ni su vista previa).
+    const res = await assets.fetch(new Request(new URL(SHELL_APP, c.req.url), c.req.raw));
     const r = new Response(res.body, res);
     r.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return r;
@@ -242,9 +249,11 @@ export function crearApp(dep: Dependencias = {}) {
     } else if (c.env.ENTORNO === 'produccion') {
       throw new ErrorDominio('conflicto', 'El alta no está disponible por ahora');
     }
-    // Queda pendiente: entra al panel recién cuando se confirma la suscripción.
-    await comercios.altaPublica(c.var.db, datos);
-    return c.json({ ok: true, pendiente: true }, 201);
+    // Queda activa y entra al panel en el momento: la suscripción se pide antes de que termine la prueba.
+    const { comercioId } = await comercios.altaPublica(c.var.db, datos);
+    const { sesionToken } = await acceso.abrirSesion(c.var.db, c.var.reloj, comercioId, acceso.nombreDeDispositivo(c.req.header('User-Agent')));
+    ponerCookie(c, sesionToken);
+    return c.json({ ok: true }, 201);
   });
 
   // ----- Público: entrar con WhatsApp + contraseña -----
@@ -496,7 +505,15 @@ export function crearApp(dep: Dependencias = {}) {
   app.route('/api', api);
 
   // Lo que no es de la API ni de las páginas de arriba (la home, robots.txt): archivos estáticos.
-  app.get('*', async (c) => (c.env.ASSETS ? conRango(c.req.raw, await c.env.ASSETS.fetch(c.req.raw)) : c.notFound()));
+  // Las páginas de la presentación vienen prearmadas (index.html, barberias.html, …); cualquier otro camino
+  // sin extensión es una pantalla de la app y recibe el HTML de la app.
+  app.get('*', async (c) => {
+    if (!c.env.ASSETS) return c.notFound();
+    const camino = new URL(c.req.url).pathname;
+    const esPantallaApp = !CAMINOS.has(camino) && !/\.[a-z0-9]+$/i.test(camino);
+    const pedido = esPantallaApp ? new Request(new URL(SHELL_APP, c.req.url), c.req.raw) : c.req.raw;
+    return conRango(c.req.raw, await c.env.ASSETS.fetch(pedido));
+  });
   return app;
 }
 

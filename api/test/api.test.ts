@@ -323,22 +323,21 @@ describe('API de Ritorna', () => {
     expect((await canjear(1)).status).toBe(201);
   });
 
-  it('un comercio se da de alta solo, queda pendiente de suscripción y después entra con WhatsApp y contraseña', async () => {
+  it('un comercio se da de alta solo, entra al panel en el momento y después entra con WhatsApp y contraseña', async () => {
     const datos = { nombre: 'Barbería Don Juan', rubro: 'Barbería', premio: 'Un corte gratis', metaSellos: 8, telefono: '0343 15 412-3456', contrasena: 'tijera-2026' };
     const r = await http('POST', '/api/acceso/alta', { cuerpo: datos });
     expect(r.status).toBe(201);
-    expect(r.json).toEqual({ ok: true, pendiente: true });
-    // Pendiente: sin sesión, sin tarjeta pública y sin entrar (aunque la contraseña esté bien)
-    expect(r.setCookie).toBeFalsy();
-    expect((await http('GET', '/api/publico/comercios/barberia-don-juan')).status).toBe(404);
+    expect(r.json).toEqual({ ok: true });
+    // Activo al toque: ya tiene sesión, su tarjeta pública funciona y está en la prueba gratis
+    expect(r.setCookie).toBeTruthy();
+    const alAlta = await http('GET', '/api/panel/sesion', { cookie: cookieDe(r.setCookie) });
+    expect(alAlta.status).toBe(200);
+    expect(alAlta.json.suspendido).toBe(false);
+    expect(alAlta.json.suscripcion.suscripto).toBe(false);
+    expect((await http('GET', '/api/publico/comercios/barberia-don-juan')).status).toBe(200);
     const entrar = (telefono: string, contrasena: string) => http('POST', '/api/acceso/contrasena', { cuerpo: { telefono, contrasena } });
-    const esperando = await entrar('3434123456', 'tijera-2026');
-    expect(esperando.status).toBe(403);
-    expect(esperando.json.error).toBe('pendiente');
-    // Con la contraseña mal no se cuenta que existe
+    // Con la contraseña mal no entra
     expect((await entrar('3434123456', 'otra-cosa')).status).toBe(401);
-    // Se confirma la suscripción (desde el admin) y ya entra
-    await db.execute(sql`update comercio set pendiente = false, activo = true, suscripto = true`);
     const primera = await entrar('3434123456', 'tijera-2026');
     expect(primera.status).toBe(200);
     const sesion = await http('GET', '/api/panel/sesion', { cookie: cookieDe(primera.setCookie) });
@@ -451,7 +450,14 @@ describe('API de Ritorna', () => {
   });
 
   it('dominios: la presentación en el sitio y todo lo demás en la app', async () => {
-    const assets = { fetch: async () => new Response('<html>home</html>', { headers: { 'Content-Type': 'text/html' } }) };
+    const pedidos: string[] = [];
+    const assets = {
+      fetch: async (r: Request | URL) => {
+        const camino = new URL(r instanceof Request ? r.url : r).pathname;
+        pedidos.push(camino);
+        return new Response(camino === '/app' ? '<html>app</html>' : '<html>home</html>', { headers: { 'Content-Type': 'text/html' } });
+      },
+    };
     const app = crearApp({ crearDb: () => db, reloj });
     const env = {
       DATABASE_URL: 'x',
@@ -465,6 +471,10 @@ describe('API de Ritorna', () => {
     // En el sitio: la home se sirve; las pantallas de la app redirigen con el mismo camino
     expect(await (await ir('https://sitio.test/')).text()).toContain('home');
     expect((await ir('https://sitio.test/robots.txt')).status).toBe(200);
+    // Páginas por rubro y el mapa del sitio también viven en el sitio
+    expect((await ir('https://sitio.test/barberias')).status).toBe(200);
+    expect(pedidos.at(-1)).toBe('/barberias');
+    expect((await ir('https://sitio.test/sitemap.xml')).status).toBe(200);
     const r = await ir('https://sitio.test/c/barber-bros?x=1');
     expect(r.status).toBe(301);
     expect(r.headers.get('Location')).toBe('https://app.sitio.test/c/barber-bros?x=1');
@@ -476,7 +486,11 @@ describe('API de Ritorna', () => {
     expect(raiz.status).toBe(302);
     expect(raiz.headers.get('Location')).toBe('/admin');
     expect((await ir('https://app.sitio.test/api/salud')).status).toBe(200);
-    expect((await ir('https://app.sitio.test/c/barber-bros')).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    const tarjeta = await ir('https://app.sitio.test/c/barber-bros');
+    expect(tarjeta.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    // Las pantallas de la app reciben el HTML de la app, no la presentación prearmada
+    expect(await tarjeta.text()).toContain('app');
+    expect(await (await ir('https://app.sitio.test/otra-pantalla')).text()).toContain('app');
   });
 
   it('admin de comercios: contraseña propia, lista con métricas, link de entrada y suspender', async () => {
@@ -540,12 +554,11 @@ describe('API de Ritorna', () => {
     expect((await admin('POST', `/api/gestion/comercios/${id}/estado`, { cookie, cuerpo: { suscripto: true } })).status).toBe(200);
     expect((await admin('GET', '/api/gestion/comercios', { cookie })).json[0]).toMatchObject({ suscripto: true, activo: true });
 
-    // Alta desde la web: llega pendiente, sin link de entrada; al marcarlo suscripto queda activo y entra
+    // Alta desde la web: llega activa en prueba gratis (ya entra); al marcarla suscripta sigue activa
     const datos = { nombre: 'Uñas Lu', rubro: 'Manicuría / uñas', premio: 'Esmaltado gratis', metaSellos: 6, telefono: '3435000111', contrasena: 'esmalte-2026' };
     expect((await http('POST', '/api/acceso/alta', { cuerpo: datos })).status).toBe(201);
     const nuevo = (await admin('GET', '/api/gestion/comercios', { cookie })).json[0];
-    expect(nuevo).toMatchObject({ slug: 'unas-lu', pendiente: true, activo: false, suscripto: false, telefono: '5493435000111' });
-    expect((await admin('POST', `/api/gestion/comercios/${nuevo.id}/link`, { cookie })).status).toBe(409);
+    expect(nuevo).toMatchObject({ slug: 'unas-lu', pendiente: false, activo: true, suscripto: false, telefono: '5493435000111' });
     expect((await admin('POST', `/api/gestion/comercios/${nuevo.id}/estado`, { cookie, cuerpo: { suscripto: true } })).status).toBe(200);
     expect((await admin('GET', `/api/gestion/comercios/${nuevo.id}`, { cookie })).json.comercio).toMatchObject({ pendiente: false, activo: true, suscripto: true });
     expect((await http('POST', '/api/acceso/contrasena', { cuerpo: { telefono: datos.telefono, contrasena: datos.contrasena } })).status).toBe(200);

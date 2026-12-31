@@ -6,7 +6,7 @@ import { ErrorHttp, EVENTO_SUSPENDIDO, mensajeDeError } from '../../repos/http.t
 import { useSinIndexar } from '../../componentes/SinIndexar.tsx';
 import { Aviso, Boton, BotonIcono, Cargando, conMarca, LogoRitorna } from '../../componentes/ui.tsx';
 import { ContextoPanel } from './contexto.ts';
-import { CuentaSuspendida } from '../../componentes/Suscripcion.tsx';
+import { CuentaSuspendida, pruebaVencida } from '../../componentes/Suscripcion.tsx';
 import { Icono, type NombreIcono } from '../../componentes/iconos.tsx';
 import { sincronizarPush } from '../../utiles/push.ts';
 
@@ -102,10 +102,11 @@ export function LayoutPanel() {
       </main>
     );
 
-  if (sesion.suspendido)
+  if (sesion.suspendido || pruebaVencida(sesion.suscripcion))
     return (
       <CuentaSuspendida
         sesion={sesion}
+        motivo={sesion.suspendido ? 'suspendida' : 'prueba'}
         alSalir={() => void panelRepo.salir().finally(() => setEstado('sin_sesion'))}
       />
     );

@@ -61,9 +61,9 @@ export function slugDesdeNombre(nombre: string): string {
 
 /**
  * Alta hecha por el propio comercio desde la web. Arma el slug con el nombre (si está tomado,
- * le suma un número), guarda WhatsApp y contraseña y abre la sesión en este dispositivo.
+ * le suma un número) y guarda WhatsApp y contraseña. La cuenta queda activa en el momento:
+ * usa la prueba gratis y se suscribe en Mercado Pago antes de que termine.
  */
-/** Alta desde /alta: queda pendiente (sin sesión) hasta que se confirme la suscripción. */
 export async function altaPublica(db: Db, datos: AltaPublica) {
   const claveHash = await hashContrasena(datos.contrasena);
   const base = slugDesdeNombre(datos.nombre);
@@ -82,7 +82,7 @@ export async function altaPublica(db: Db, datos: AltaPublica) {
     const v = validar(altaComercioSchema, alta(slug));
     if (!v.ok) throw new ErrorDominio('datos_invalidos', v.mensaje);
     try {
-      return { comercioId: await comercios.crearComercio(db, v.datos, { telefono: datos.telefono, claveHash }, true) };
+      return { comercioId: await comercios.crearComercio(db, v.datos, { telefono: datos.telefono, claveHash }) };
     } catch (e) {
       if (codigoPg(e) !== UNICO_REPETIDO) throw e;
       if (restriccionPg(e) === 'comercio_telefono_uq')

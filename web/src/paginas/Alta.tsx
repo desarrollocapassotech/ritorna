@@ -1,26 +1,27 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { DIAS_PRUEBA } from '@ritorna/shared/web';
 import { accesoRepo } from '../repos/panel.ts';
 import { mensajeDeError } from '../repos/http.ts';
 import { useSinIndexar } from '../componentes/SinIndexar.tsx';
 import { Turnstile } from '../componentes/Turnstile.tsx';
 import { CampoContrasena, CampoWhatsApp } from '../componentes/Acceso.tsx';
-import { CuentaPendiente } from '../componentes/Suscripcion.tsx';
 import { Icono } from '../componentes/iconos.tsx';
 import { Aviso, BarraAccion, Boton, Campo, CampoNumero, LogoRitorna, SelectorBuscable } from '../componentes/ui.tsx';
 import { RUBROS } from '../utiles/rubros.ts';
 import { urlSitio } from '../utiles/dominios.ts';
+import { PRECIO_MENSUAL, precioTexto } from '../utiles/sitio.ts';
+import { WhatsAppFlotante } from '../componentes/WhatsAppFlotante.tsx';
 
 const SITEKEY = __TURNSTILE_SITEKEY__;
 
 /**
- * El comercio se da de alta solo: datos mínimos y después la suscripción de Mercado Pago.
- * La cuenta queda pendiente hasta que se confirma la suscripción (desde el admin).
+ * El comercio se da de alta solo, con datos mínimos, y entra directo a su panel (ve su QR).
+ * La suscripción de Mercado Pago se pide desde el panel antes de que termine la prueba gratis.
  */
 export function Alta() {
   useSinIndexar();
-  const [creado, setCreado] = useState(false);
+  const navegar = useNavigate();
   const [nombre, setNombre] = useState('');
   const [rubro, setRubro] = useState('');
   const [premio, setPremio] = useState('');
@@ -40,8 +41,8 @@ export function Alta() {
     setError('');
     try {
       await accesoRepo.alta({ nombre, rubro, premio, metaSellos: meta, telefono, contrasena, turnstile: token || undefined });
-      setCreado(true);
       window.scrollTo(0, 0);
+      navegar('/admin/qr', { replace: true, state: { bienvenida: true } });
     } catch (err) {
       setError(mensajeDeError(err));
       setIntentos((n) => n + 1);
@@ -49,28 +50,18 @@ export function Alta() {
     }
   }
 
-  if (creado)
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-5 py-6">
-        <a href={urlSitio()} aria-label="Inicio">
-          <LogoRitorna className="h-8" />
-        </a>
-        <CuentaPendiente nombre={nombre.trim()} premio={premio.trim()} meta={meta} diasPrueba={DIAS_PRUEBA} />
-      </main>
-    );
-
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 pt-8 pb-32">
       <a href={urlSitio()} aria-label="Inicio">
         <LogoRitorna className="h-8" />
       </a>
       <div>
-        <p className="text-sm font-semibold text-stone-500">Paso 1 de 2</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">Creá la tarjeta de tu comercio</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Creá la tarjeta de tu comercio</h1>
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200 ring-inset">
           <Icono nombre="check" className="h-4 w-4" />
-          {DIAS_PRUEBA} días sin pagar nada
+          {DIAS_PRUEBA} días gratis · {PRECIO_MENSUAL ? `después ${precioTexto(PRECIO_MENSUAL)}/mes` : 'sin tarjeta'}
         </p>
+        <p className="mt-2 text-sm text-stone-500">Al terminar ya ves tu QR y sumás tu primer sello.</p>
       </div>
       <form id="alta" onSubmit={crear} className="space-y-4">
         <Campo etiqueta="Nombre del comercio" icono="tienda" required maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -93,9 +84,10 @@ export function Alta() {
           Entrar
         </Link>
       </p>
+      <WhatsAppFlotante mensaje="¡Hola! Estoy creando mi tarjeta en Ritorna y tengo una duda." arriba />
       <BarraAccion>
         <Boton type="submit" form="alta" grande variante="oscuro" icono="flecha" className="w-full" disabled={enviando}>
-          {enviando ? 'Guardando…' : 'Seguir'}
+          {enviando ? 'Creando…' : 'Crear mi tarjeta'}
         </Boton>
       </BarraAccion>
     </main>

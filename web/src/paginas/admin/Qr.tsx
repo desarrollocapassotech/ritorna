@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { MARCA } from '@ritorna/shared/web';
 import { BarraAccion, Boton } from '../../componentes/ui.tsx';
@@ -18,6 +19,8 @@ export function Qr() {
   const qrAlta = useRef<HTMLCanvasElement>(null);
   const [generando, setGenerando] = useState(false);
   const url = `${sesion.urlPublica.replace(/\/$/, '')}/c/${sesion.comercio.slug}`;
+  // Recién creada la cuenta: una línea para arrancar.
+  const bienvenida = (useLocation().state as { bienvenida?: boolean } | null)?.bienvenida === true;
 
   async function descargar() {
     setGenerando(true);
@@ -46,6 +49,20 @@ export function Qr() {
 
   return (
     <div ref={contenedor} className="space-y-4 pb-24">
+      {bienvenida && (
+        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200 ring-inset">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+            <Icono nombre="check" className="h-5 w-5" />
+          </span>
+          <p className="min-w-0 flex-1 text-sm">
+            <b className="block">¡Tu tarjeta ya funciona!</b>
+            Que un cliente escanee este QR y pida su primer sello.
+          </p>
+          <Link to="/admin" className="shrink-0 text-sm font-semibold underline">
+            Ver pedidos
+          </Link>
+        </div>
+      )}
       <p className="flex items-center gap-1.5 truncate text-xs text-stone-500">
         <Icono nombre="link" className="h-3.5 w-3.5" />
         <span className="truncate font-mono">{url}</span>

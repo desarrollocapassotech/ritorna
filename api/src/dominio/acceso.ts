@@ -75,6 +75,20 @@ export async function entrarConContrasena(
   return { sesionToken, comercioId: c.id };
 }
 
+/** Abre una sesión nueva para el comercio en este navegador (lo usa el alta, que entra directo al panel). */
+export async function abrirSesion(db: Db, reloj: Reloj, comercioId: string, nombreDispositivo: string) {
+  const { ahora, fecha } = momento(reloj);
+  const sesionToken = generarToken();
+  await accesos.crearSesion(db, {
+    comercioId,
+    sesionHash: await hashToken(sesionToken),
+    nombreDispositivo: nombreDispositivo.slice(0, 80),
+    ahora,
+    venceSesion: sumarDias(fecha, DIAS_SESION),
+  });
+  return { sesionToken };
+}
+
 /** Hasta cuándo dura la prueba gratis y si ya está suscripto. */
 export async function leerSuscripcion(db: Db, comercioId: string): Promise<{ pruebaHasta: string; suscripto: boolean }> {
   const a = await accesos.datosAcceso(db, comercioId);

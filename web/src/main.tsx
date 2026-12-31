@@ -1,9 +1,11 @@
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { PAGINAS_RUBRO } from '@ritorna/shared/web';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import './index.css';
 import { Home } from './paginas/Home.tsx';
 import { NoEncontrada } from './paginas/NoEncontrada.tsx';
+import { Legales } from './paginas/Legales.tsx';
 import { Entrar } from './paginas/Entrar.tsx';
 import { Alta } from './paginas/Alta.tsx';
 import { PaginaCliente } from './paginas/cliente/PaginaCliente.tsx';
@@ -27,6 +29,9 @@ const conCarga = (n: ReactNode) => <Suspense fallback={<Cargando />}>{n}</Suspen
 
 const router = createBrowserRouter([
   { path: '/', element: <Home /> },
+  ...PAGINAS_RUBRO.map((p) => ({ path: `/${p.camino}`, element: <Home pagina={p} /> })),
+  { path: '/terminos', element: <Legales tipo="terminos" /> },
+  { path: '/privacidad', element: <Legales tipo="privacidad" /> },
   { path: '/c/:slug', element: <PaginaCliente /> },
   { path: '/entrar', element: <Entrar /> },
   { path: '/alta', element: <Alta /> },
@@ -52,10 +57,16 @@ const router = createBrowserRouter([
   { path: '*', element: <NoEncontrada /> },
 ]);
 
-createRoot(document.getElementById('root')!).render(
+const app = (
   <StrictMode>
     <ProveedorToasts>
       <RouterProvider router={router} />
     </ProveedorToasts>
-  </StrictMode>,
+  </StrictMode>
 );
+
+// Las páginas de la presentación llegan prearmadas (scripts/construir.mjs): se hidratan.
+// El resto de las pantallas llega con el contenedor vacío.
+const raiz = document.getElementById('root')!;
+if (raiz.firstElementChild) hydrateRoot(raiz, app);
+else createRoot(raiz).render(app);

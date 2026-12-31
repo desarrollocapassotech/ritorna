@@ -1,35 +1,43 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Navigate } from 'react-router';
-import { DIAS_PRUEBA, MARCA } from '@ritorna/shared/web';
-import { Icono } from '../componentes/iconos.tsx';
+import { QRCodeSVG } from 'qrcode.react';
+import { DIAS_PRUEBA, MARCA, PAGINAS_RUBRO, type PaginaRubro } from '@ritorna/shared/web';
+import { Icono, type NombreIcono } from '../componentes/iconos.tsx';
 import { LogoRitorna } from '../componentes/ui.tsx';
-import { enDominioApp, urlApp } from '../utiles/dominios.ts';
+import { WhatsAppFlotante, linkWhatsApp } from '../componentes/WhatsAppFlotante.tsx';
+import { enDominioApp, urlApp, urlSitio } from '../utiles/dominios.ts';
 import { RUBROS } from '../utiles/rubros.ts';
+import { COMERCIOS, EMPRESA, LEGALES, PRECIO_MENSUAL, REDES, TARJETA_EJEMPLO, TESTIMONIOS, precioTexto } from '../utiles/sitio.ts';
 
 // Presentación: poco texto, muy visual y pensada primero para el celular.
 // Animaciones solo con CSS (index.css); con "reducir movimiento" quedan quietas.
 
 const reducirMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Home() {
+/** La página por rubro que se está viendo (null en la home general). */
+const ContextoRubro = createContext<PaginaRubro | null>(null);
+const useRubro = () => useContext(ContextoRubro);
+
+export function Home({ pagina = null }: { pagina?: PaginaRubro | null }) {
   // En el dominio de la app no hay presentación: la raíz es el panel.
   if (enDominioApp()) return <Navigate to="/admin" replace />;
-  const whatsapp = __WHATSAPP_CONTACTO__;
-  const contacto = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(`¡Hola! Quiero saber más sobre ${MARCA.nombre}.`)}` : '';
+  const mensaje = `¡Hola! Quiero saber más sobre ${MARCA.nombre}.`;
 
   return (
-    <div className="sin-movimiento-reducido overflow-x-clip bg-crema text-cafe">
-      <Encabezado />
-      <Reel />
-      <Rubros />
-      <Funciones />
-      <Preguntas />
-      <Final contacto={contacto} />
-      <footer className="flex items-center justify-center gap-2 bg-cafe pb-10 text-sm text-white/50">
-        <LogoRitorna variante="r" className="h-4 opacity-70" />
-        {MARCA.nombre} · {MARCA.slogan}
-      </footer>
-    </div>
+    <ContextoRubro.Provider value={pagina}>
+      <div className="sin-movimiento-reducido overflow-x-clip bg-crema text-cafe">
+        <Encabezado />
+        <Reel />
+        <Rubros />
+        <Funciones />
+        <Confianza />
+        <TarjetaEjemplo />
+        <Preguntas />
+        <Final contacto={linkWhatsApp(mensaje)} />
+        <Pie />
+        <WhatsAppFlotante mensaje={mensaje} />
+      </div>
+    </ContextoRubro.Provider>
   );
 }
 
@@ -48,7 +56,9 @@ function Encabezado() {
       className={`fixed inset-x-0 top-0 z-30 transition-all duration-300 ${conFondo ? 'bg-crema/85 shadow-sm shadow-black/5 backdrop-blur-md' : ''}`}
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-        <LogoRitorna className="h-7" />
+        <a href={urlSitio()} aria-label={MARCA.nombre}>
+          <LogoRitorna className="h-7" />
+        </a>
         <a
           href={urlApp('/entrar')}
           className="rounded-full bg-white/80 px-4 py-2 text-sm font-semibold shadow-sm ring-1 ring-black/5 transition hover:bg-white"
@@ -107,7 +117,9 @@ function Reel() {
   // Arranca solo (mudo) cuando entra en pantalla y se frena al salir.
   useEffect(() => {
     const v = video.current;
-    if (!v || !('IntersectionObserver' in window) || reducirMovimiento()) return;
+    if (!v) return;
+    v.muted = true; // para que el navegador lo deje arrancar solo (también al venir del HTML prearmado)
+    if (!('IntersectionObserver' in window) || reducirMovimiento()) return;
     const obs = new IntersectionObserver(([e]) => {
       if (e?.isIntersecting) void v.play().catch(() => {});
       else v.pause();
@@ -142,10 +154,11 @@ function Reel() {
   useCentrarActivo(chips, dentro);
 
   return (
-    <section className="relative isolate px-5 pt-20 pb-12 sm:pt-24 lg:pb-20">
+    <section className="relative isolate px-5 pt-18 pb-12 sm:pt-24 lg:pb-20">
       <Manchas />
-      <div className="mx-auto grid max-w-5xl animate-[subir_0.8s_cubic-bezier(0.2,0.8,0.2,1)_both] items-center gap-6 lg:grid-cols-[1fr_auto] lg:gap-20">
-        <div className="hidden lg:block">
+      <div className="mx-auto grid max-w-5xl items-center gap-5 lg:grid-cols-[1fr_auto] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-8">
+        <Titulares />
+        <div className="hidden self-start lg:col-start-1 lg:row-start-2 lg:block">
           <ol className="space-y-2">
             {capitulos.map((c, i) => {
               const on = i === dentro;
@@ -179,12 +192,13 @@ function Reel() {
           </div>
         </div>
 
-        <div className="relative mx-auto lg:order-last">
-          <div className="relative h-[min(68svh,40rem)] rounded-[2.6rem] bg-cafe p-2 shadow-2xl shadow-cafe/40">
+        <div className="relative mx-auto lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="relative h-[min(50svh,40rem)] rounded-[2.6rem] bg-cafe p-2 shadow-2xl shadow-cafe/40 lg:h-[min(72svh,40rem)]">
             <div className="relative aspect-[9/16] h-full overflow-hidden rounded-[2.1rem] bg-cafe">
               <video
                 ref={video}
-                src="/ritorna-reel.mp4#t=0.1"
+                src="/ritorna-reel.mp4"
+                poster="/marca/portada-reel.jpg"
                 className="h-full w-full cursor-pointer object-cover"
                 muted
                 loop
@@ -240,16 +254,34 @@ function Reel() {
   );
 }
 
+/** El título de la página, en texto (no dentro del video): qué es, para quién y qué logra. */
+function Titulares() {
+  const pagina = useRubro();
+  return (
+    <div className="text-center lg:col-start-1 lg:row-start-1 lg:text-left">
+      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-tight text-balance sm:text-4xl lg:text-5xl">
+        Tarjeta de sellos digital para {pagina ? pagina.para : 'tu comercio'}
+      </h1>
+      <p className="mt-2 text-base text-cafe/65 sm:text-lg">Que tus clientes vuelvan. Sin app y sin tarjetas de cartón.</p>
+    </div>
+  );
+}
+
 function PruebaGratis() {
   return (
-    <p className="flex items-center gap-1.5 text-sm text-cafe/60">
+    <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm text-cafe/70 lg:justify-start">
       <Icono nombre="check" className="h-4 w-4 text-ladrillo" />
-      {DIAS_PRUEBA} días gratis · listo en 2 minutos
+      <span>
+        <b className="font-semibold text-cafe">{DIAS_PRUEBA} días gratis</b>
+        {PRECIO_MENSUAL ? <> · después {precioTexto(PRECIO_MENSUAL)}/mes</> : <> · sin tarjeta</>}
+      </span>
     </p>
   );
 }
 
 /* ---------------- Rubros (cinta en movimiento) ---------------- */
+
+const paginaDe = (rubro: string) => PAGINAS_RUBRO.find((p) => p.rubro === rubro);
 
 function Rubros() {
   const lista = [...RUBROS, ...RUBROS];
@@ -258,11 +290,21 @@ function Rubros() {
       <p className="mb-5 text-center text-sm font-semibold tracking-widest text-cafe/50 uppercase">Ideal para</p>
       <div className="relative overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_12%,#000_88%,transparent)]">
         <ul className="flex w-max animate-[cinta_30s_linear_infinite] gap-3 hover:[animation-play-state:paused]">
-          {lista.map((r, i) => (
-            <li key={i} aria-hidden={i >= RUBROS.length} className="rounded-full bg-white px-5 py-3 text-base font-semibold whitespace-nowrap shadow-sm ring-1 ring-black/5">
-              {r}
-            </li>
-          ))}
+          {lista.map((r, i) => {
+            const p = paginaDe(r);
+            const clase = 'block rounded-full bg-white px-5 py-3 text-base font-semibold whitespace-nowrap shadow-sm ring-1 ring-black/5';
+            return (
+              <li key={i} aria-hidden={i >= RUBROS.length}>
+                {p ? (
+                  <a href={`${urlSitio()}${p.camino}`} tabIndex={i >= RUBROS.length ? -1 : undefined} className={`${clase} transition hover:ring-ladrillo/40`}>
+                    {r}
+                  </a>
+                ) : (
+                  <span className={clase}>{r}</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>
@@ -364,6 +406,8 @@ const FASES_QR = [1500, 1800];
 
 function EscenaQr() {
   const [fase, setFase] = useFases(FASES_QR);
+  const pagina = useRubro();
+  const comercio = pagina?.comercio ?? 'Barbería Don Juan';
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-8">
       {fase < 2 ? (
@@ -385,7 +429,7 @@ function EscenaQr() {
           >
             <LogoRitorna variante="r" className="h-6" />
             <span>
-              <span className="block text-sm font-bold">Barbería Don Juan</span>
+              <span className="block text-sm font-bold">{comercio}</span>
               <span className="block text-xs text-cafe/60">Tocá para abrir tu tarjeta</span>
             </span>
           </button>
@@ -394,8 +438,8 @@ function EscenaQr() {
       ) : (
         <div className="w-full max-w-xs animate-[sellar_0.5s_both] overflow-hidden rounded-3xl bg-stone-50 shadow-xl">
           <div className="bg-gradient-to-br from-ladrillo to-ladrillo-oscuro px-5 py-5 text-white">
-            <p className="text-xs text-white/75">Barbería</p>
-            <p className="text-lg font-bold">Don Juan</p>
+            <p className="text-xs text-white/75">{pagina?.rubro ?? 'Barbería'}</p>
+            <p className="text-lg font-bold">{comercio}</p>
           </div>
           <div className="space-y-3 p-5">
             <p className="font-bold">¡Hola! ¿Cómo te llamás?</p>
@@ -455,8 +499,9 @@ function EscenaAviso() {
 }
 
 function EscenaPremios() {
+  const pagina = useRubro();
   const [meta, setMeta] = useState(8);
-  const [premio, setPremio] = useState('Corte gratis');
+  const [premio, setPremio] = useState<string>(pagina?.premio ?? 'Corte gratis');
   const [parcial, setParcial] = useState(true);
   const mitad = Math.ceil(meta / 2);
   return (
@@ -586,9 +631,11 @@ const preguntas: { p: string; r: string }[] = [
   { p: '¿Mis clientes tienen que bajar una app?', r: 'No. Escanean el QR con la cámara y la tarjeta se abre en el navegador.' },
   {
     p: '¿Cuánto cuesta?',
-    r: `Es una suscripción mensual por Mercado Pago. Te suscribís al crear tu cuenta y no se te cobra nada hasta dentro de ${DIAS_PRUEBA} días.`,
+    r: `${PRECIO_MENSUAL ? `${precioTexto(PRECIO_MENSUAL)} por mes` : 'Una suscripción mensual'}, por Mercado Pago. Los primeros ${DIAS_PRUEBA} días son gratis y para empezar no cargás ninguna tarjeta.`,
   },
-  { p: '¿Cuándo puedo empezar?', r: 'Apenas confirmamos tu suscripción activamos tu cuenta y entrás con tu WhatsApp y contraseña.' },
+  { p: '¿Cuándo puedo empezar?', r: 'Ya mismo: al crear tu cuenta ves tu QR y sumás el primer sello en el momento.' },
+  { p: '¿Cómo cancelo?', r: 'Cancelás la suscripción desde tu cuenta de Mercado Pago cuando quieras.' },
+  { p: '¿De quién son los datos de mis clientes?', r: 'Tuyos. Los usás vos para tu tarjeta y no se los pasamos a nadie.' },
   { p: '¿Y si alguien se suma sellos de más?', r: 'No puede: cada sello lo aprobás vos desde tu celular.' },
   { p: '¿Puedo cambiar el premio?', r: 'Sí, cuando quieras desde Ajustes. Hasta podés sumar premios en el camino.' },
   { p: '¿Qué pasa si mi cliente cambia de celular?', r: 'Pone su número, vos lo aprobás y sigue con los mismos sellos.' },
@@ -626,6 +673,138 @@ function Pregunta({ p, r, retraso }: { p: string; r: string; retraso: number }) 
   );
 }
 
+/* ---------------- Confianza: comercios reales y lo que dicen ---------------- */
+
+function Confianza() {
+  const ref = useAparecer<HTMLDivElement>();
+  if (!COMERCIOS.length && !TESTIMONIOS.length) return null;
+  return (
+    <section className="px-5 pb-16 sm:pb-24">
+      <div ref={ref} className="aparecer mx-auto max-w-4xl">
+        <Titulo>Ya lo usan</Titulo>
+        {COMERCIOS.length > 0 && (
+          <ul className="mt-10 flex flex-wrap justify-center gap-3">
+            {COMERCIOS.map((c) => (
+              <li key={c.nombre} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/5">
+                {c.logo ? (
+                  <img src={c.logo} alt="" className="h-10 w-10 rounded-xl object-cover" loading="lazy" />
+                ) : (
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ladrillo/12 font-bold text-ladrillo-oscuro">{c.nombre[0]}</span>
+                )}
+                <span>
+                  <span className="block font-bold">{c.nombre}</span>
+                  <span className="block text-sm text-cafe/60">{c.rubro}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {TESTIMONIOS.length > 0 && (
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            {TESTIMONIOS.map((t) => (
+              <figure key={t.nombre} className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-black/5">
+                <blockquote className="text-lg font-semibold">“{t.frase}”</blockquote>
+                <figcaption className="mt-4 flex items-center gap-3 text-sm text-cafe/60">
+                  {t.foto && <img src={t.foto} alt="" className="h-10 w-10 rounded-full object-cover" loading="lazy" />}
+                  <span>
+                    <b className="text-cafe">{t.nombre}</b> · {t.comercio}
+                  </span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Tarjeta real para probar en el celu ---------------- */
+
+function TarjetaEjemplo() {
+  const ref = useAparecer<HTMLDivElement>();
+  if (!TARJETA_EJEMPLO) return null;
+  return (
+    <section className="px-5 pb-16 sm:pb-24">
+      <div ref={ref} className="aparecer mx-auto flex max-w-3xl flex-col items-center gap-6 rounded-[2.5rem] bg-white p-8 text-center shadow-sm ring-1 ring-black/5 sm:flex-row sm:text-left">
+        <div className="hidden rounded-2xl bg-crema p-3 sm:block">
+          <QRCodeSVG value={TARJETA_EJEMPLO} size={144} level="M" marginSize={1} bgColor="transparent" fgColor="#3a2a24" />
+        </div>
+        <div className="flex-1">
+          <p className="text-2xl font-extrabold tracking-tight">Probala en tu celu</p>
+          <p className="mt-1 text-cafe/60">
+            <span className="hidden sm:inline">Escaneá el QR: </span>es una tarjeta real, como la que van a usar tus clientes.
+          </p>
+          <a
+            href={TARJETA_EJEMPLO}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-cafe px-5 font-semibold text-white sm:hidden"
+          >
+            Abrir la tarjeta de ejemplo
+            <Icono nombre="flecha" className="h-5 w-5" />
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Pie: quién está detrás ---------------- */
+
+function Pie() {
+  const hayLegales = LEGALES.terminos.length > 0 || LEGALES.privacidad.length > 0;
+  const iconoRed: Record<(typeof REDES)[number]['red'], NombreIcono> = { instagram: 'instagram', tiktok: 'tiktok', facebook: 'facebook' };
+  return (
+    <footer className="bg-cafe px-5 pb-12 text-sm text-white/55">
+      <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 border-t border-white/10 pt-8 text-center">
+        <p className="flex items-center gap-2">
+          <LogoRitorna variante="r" className="h-4 opacity-70" />
+          {MARCA.nombre} · {MARCA.slogan}
+        </p>
+        {REDES.length > 0 && (
+          <ul className="flex gap-2">
+            {REDES.map((r) => (
+              <li key={r.url}>
+                <a
+                  href={r.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={r.red}
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+                >
+                  <Icono nombre={iconoRed[r.red]} className="h-5 w-5" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>
+          Hecho por{' '}
+          <a href={EMPRESA.url} target="_blank" rel="noopener" className="font-semibold text-white/80 hover:text-white">
+            {EMPRESA.nombre}
+          </a>{' '}
+          · {EMPRESA.ciudad}
+        </p>
+        {hayLegales && (
+          <p className="flex gap-4">
+            {LEGALES.terminos.length > 0 && (
+              <a href={`${urlSitio()}terminos`} className="hover:text-white">
+                Términos
+              </a>
+            )}
+            {LEGALES.privacidad.length > 0 && (
+              <a href={`${urlSitio()}privacidad`} className="hover:text-white">
+                Privacidad
+              </a>
+            )}
+          </p>
+        )}
+      </div>
+    </footer>
+  );
+}
+
 /* ---------------- Cierre ---------------- */
 
 function Final({ contacto }: { contacto: string }) {
@@ -635,7 +814,9 @@ function Final({ contacto }: { contacto: string }) {
       <div ref={ref} className="aparecer mx-auto flex max-w-3xl flex-col items-center text-center">
         <LogoRitorna variante="r" className="h-14 animate-[latir_3s_ease-in-out_infinite]" />
         <h2 className="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl">Empezá hoy.</h2>
-        <p className="mt-3 text-lg text-white/70">{DIAS_PRUEBA} días gratis. Sin compromiso.</p>
+        <p className="mt-3 text-lg text-white/70">
+          {DIAS_PRUEBA} días gratis{PRECIO_MENSUAL ? `, después ${precioTexto(PRECIO_MENSUAL)} por mes` : ''}. Sin tarjeta para empezar.
+        </p>
         <div className="mt-8">
           <BotonPrincipal claro />
         </div>
